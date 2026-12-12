@@ -68,6 +68,14 @@ jobs:
             --permission-mode default
             --allowedTools "Read,Glob,Grep,Bash(gh issue view:*),Bash(gh issue comment:*)"
 
+      - name: Fail if the agent did not run
+        # The action can skip its work and still report success (for example,
+        # when it finds no trigger). Treat that as a failure, never a silent pass.
+        if: always() && steps.claude.outputs.execution_file == ''
+        run: |
+          echo "::error::The agent did not run. Check the 'Run planner agent' step log."
+          exit 1
+
       - name: Write run summary
         if: always() && steps.claude.outputs.execution_file != ''
         run: bash .pipeline/scripts/run-summary.sh "${{ steps.claude.outputs.execution_file }}" plan >> "$GITHUB_STEP_SUMMARY"
