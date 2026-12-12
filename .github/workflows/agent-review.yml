@@ -54,6 +54,9 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           track_progress: true
+          # Builder PRs are opened by the Claude app. Allow only that bot, never "*".
+          # Running code from bot PRs stays blocked (restrict_untrusted_prs default).
+          allowed_bots: "claude,claude[bot]"
           prompt: |
             You are the REVIEWER agent in an automated pipeline.
             Repository: ${{ github.repository }}
