@@ -76,19 +76,25 @@ Each reusable workflow takes inputs. Override them in the target repo's `agent.y
 
 - GitHub Actions minutes are free for public repos.
 - With `CLAUDE_CODE_OAUTH_TOKEN`, runs count against your Claude subscription's usage limits.
-- The "Cost" figure in each run summary is the API list price. It is useful for comparison even on a subscription.
+- The "API-price equivalent" in each run summary is what the run *would* cost at API prices. On a subscription token you are **not billed** for it: the run uses your normal plan usage. (Only if "extra usage" is turned on in your Claude account can usage past your limit cost money.) The number is still useful to compare how heavy tasks are.
 
 ## Results
 
-> Fill this in as you use it. Real numbers are the point of this repo.
+Real numbers from [language-tutor](https://github.com/dawidprkk/language-tutor). Updated by hand as the project grows.
 
 | Metric | Value |
 |---|---|
-| Issues given to agents | – |
-| PRs merged without human code changes | – |
-| PRs merged after `@claude` fixes | – |
-| Median cost per merged PR | – |
-| Eval pass rate | – |
+| Issues given to agents | 1 |
+| PRs merged | 1 |
+| Lines of code written by a human in those PRs | 0 |
+| Real bugs found by the reviewer agent | 1 (dashes were deleted, not turned into spaces) |
+| Bugs fixed by the fixer agent after one `@claude` comment | 1 |
+| Builder run (issue → PR) | 14 turns, 48 s, $0.14 API-price equivalent |
+| Fixer run (comment → pushed fix with tests) | 19 s |
+| Pipeline bugs found and fixed on the way | 4 (see [LEARNINGS.md](LEARNINGS.md)) |
+| Eval pass rate | not measured yet |
+
+**First full loop** ([language-tutor#2](https://github.com/dawidprkk/language-tutor/issues/2) → [#3](https://github.com/dawidprkk/language-tutor/pull/3)): I wrote the issue, then the builder opened a PR, the reviewer found an edge case, the fixer fixed it with tests after one comment, and the reviewer re-checked with 0 findings. Then I merged.
 
 ## Roadmap
 

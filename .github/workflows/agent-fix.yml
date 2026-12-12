@@ -14,6 +14,12 @@ on:
       trigger_phrase:
         type: string
         default: "@claude"
+      pipeline_repo:
+        type: string
+        default: dawidprkk/agent-pipeline
+      pipeline_ref:
+        type: string
+        default: main
 
 jobs:
   fix:
@@ -52,3 +58,17 @@ jobs:
           claude_args: |
             --model ${{ inputs.model }}
             --max-turns ${{ inputs.max_turns }}
+
+      - name: Write run summary
+        if: always() && steps.claude.outputs.execution_file != ''
+        run: |
+          curl -sSfL "https://raw.githubusercontent.com/${{ inputs.pipeline_repo }}/${{ inputs.pipeline_ref }}/scripts/run-summary.sh" -o "$RUNNER_TEMP/run-summary.sh"
+          bash "$RUNNER_TEMP/run-summary.sh" "${{ steps.claude.outputs.execution_file }}" fix >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload run log
+        if: always() && steps.claude.outputs.execution_file != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-fix-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.claude.outputs.execution_file }}
+          retention-days: 30

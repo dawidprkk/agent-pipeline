@@ -17,7 +17,7 @@ check() {
 
 check "### Agent run: build"
 check "| Turns | 17 |"
-check "| Cost (API price) | \$0.43 |"
+check "| API-price equivalent (not billed on a subscription) | \$0.43 |"
 check "| Time | 95s |"
 check "| Permission denials | 2 |"
 check "- \`Bash\`"

@@ -34,7 +34,7 @@ jq -r --arg stage "$stage" '
   "| Result | \(if .is_error then "❌ error" else "✅ " + (.subtype // "unknown") end) |",
   "| Turns | \(.num_turns // "n/a") |",
   "| Time | \(.duration_ms | secs) |",
-  "| Cost (API price) | \(.total_cost_usd | money) |",
+  "| API-price equivalent (not billed on a subscription) | \(.total_cost_usd | money) |",
   "| Permission denials | \($d | length) |",
   (if ($d | length) > 0 then
      "", "**Denied tool calls** (the agent wanted these but was blocked):", "",
