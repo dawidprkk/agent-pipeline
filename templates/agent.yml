@@ -1,0 +1,61 @@
+# The only workflow file a target repo needs.
+# Copy to .github/workflows/agent.yml (scripts/install.sh does this).
+#
+# Labels:   agent:plan  -> planner posts a plan
+#           agent:build -> builder opens a PR
+# PRs:      reviewer runs on every PR
+# Comments: "@claude <request>" on a PR -> fixer pushes changes
+#
+# Tip: once the pipeline is stable, pin @main to a tag such as @v1.
+name: Agents
+
+on:
+  issues:
+    types: [labeled]
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+
+jobs:
+  plan:
+    if: github.event_name == 'issues' && github.event.label.name == 'agent:plan'
+    uses: dawidprkk/agent-pipeline/.github/workflows/agent-plan.yml@main
+    permissions:
+      contents: read
+      issues: write
+      id-token: write
+    secrets: inherit
+
+  build:
+    if: github.event_name == 'issues' && github.event.label.name == 'agent:build'
+    uses: dawidprkk/agent-pipeline/.github/workflows/agent-build.yml@main
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+    secrets: inherit
+
+  review:
+    if: github.event_name == 'pull_request'
+    uses: dawidprkk/agent-pipeline/.github/workflows/agent-review.yml@main
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    secrets: inherit
+
+  fix:
+    if: github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment'
+    uses: dawidprkk/agent-pipeline/.github/workflows/agent-fix.yml@main
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+    secrets: inherit

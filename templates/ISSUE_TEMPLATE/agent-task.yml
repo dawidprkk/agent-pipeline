@@ -1,0 +1,35 @@
+name: Agent task
+description: A small, clear task an agent can do in one PR.
+title: "[task] "
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What should be true when this is done? One or two sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: A checklist. The agent uses this to know it is done.
+      placeholder: |
+        - [ ] GET /api/words returns the user's saved words
+        - [ ] Returns 401 when not logged in
+        - [ ] Tests cover both cases
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context and hints
+      description: Files to look at, links, things to avoid.
+  - type: dropdown
+    id: size
+    attributes:
+      label: Expected size
+      options:
+        - S (under 1 hour for a human)
+        - M (half a day)
+        - L (split it first)

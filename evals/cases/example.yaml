@@ -1,0 +1,9 @@
+# Example case. Replace with real cases from your own repos.
+id: example-001
+repo: dawidprkk/language-tutor
+base_commit: TODO
+issue: |
+  Add a function `normalize_answer(text)` that lowercases, trims spaces
+  and removes trailing punctuation, so "Hola! " and "hola" count as equal.
+check: |
+  pytest tests/test_normalize.py -q

@@ -1,0 +1,9 @@
+[
+  {"type": "system", "subtype": "init", "model": "claude-sonnet-5-5"},
+  {"type": "assistant", "message": {"content": [{"type": "text", "text": "Reading the issue."}]}},
+  {"type": "result", "subtype": "success", "is_error": false, "duration_ms": 95210, "num_turns": 17, "total_cost_usd": 0.4312,
+   "permission_denials": [
+     {"tool_name": "Bash", "tool_use_id": "t1", "tool_input": {"command": "npm publish"}},
+     {"tool_name": "Write", "tool_use_id": "t2", "tool_input": {"file_path": ".github/workflows/ci.yml"}}
+   ]}
+]

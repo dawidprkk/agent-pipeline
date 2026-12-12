@@ -1,0 +1,73 @@
+# Planner agent: reads an issue and the code, then posts a plan as a comment.
+# Trigger: the repo owner adds the label "agent:plan" to an issue.
+# It never changes code.
+name: Agent · Plan
+
+on:
+  workflow_call:
+    inputs:
+      model:
+        type: string
+        default: claude-opus-5-5
+      max_turns:
+        type: number
+        default: 25
+      pipeline_repo:
+        type: string
+        default: dawidprkk/agent-pipeline
+      pipeline_ref:
+        type: string
+        default: main
+
+jobs:
+  plan:
+    if: >-
+      github.event_name == 'issues' &&
+      github.event.label.name == 'agent:plan' &&
+      github.event.sender.login == github.repository_owner &&
+      github.event.issue.user.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: agent-plan-${{ github.repository }}-${{ github.event.issue.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      issues: write
+      id-token: write
+    steps:
+      - name: Check out target repo
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Check out pipeline prompts
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ inputs.pipeline_repo }}
+          ref: ${{ inputs.pipeline_ref }}
+          path: .pipeline
+
+      - name: Run planner agent
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            You are the PLANNER agent in an automated pipeline.
+            Repository: ${{ github.repository }}
+            Issue number: ${{ github.event.issue.number }}
+            Repository owner: ${{ github.repository_owner }}
+
+            Read .pipeline/prompts/plan.md first and follow it exactly.
+          # Strict mode: only the tools listed here are allowed.
+          claude_args: |
+            --model ${{ inputs.model }}
+            --max-turns ${{ inputs.max_turns }}
+            --permission-mode default
+            --allowedTools "Read,Glob,Grep,Bash(gh issue view:*),Bash(gh issue comment:*)"
+
+      - name: Write run summary
+        if: always() && steps.claude.outputs.execution_file != ''
+        run: bash .pipeline/scripts/run-summary.sh "${{ steps.claude.outputs.execution_file }}" plan >> "$GITHUB_STEP_SUMMARY"

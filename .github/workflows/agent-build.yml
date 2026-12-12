@@ -1,0 +1,91 @@
+# Builder agent: turns an issue into a pull request.
+# Trigger: the repo owner adds the label "agent:build" to an issue.
+name: Agent · Build
+
+on:
+  workflow_call:
+    inputs:
+      model:
+        type: string
+        default: claude-sonnet-5-5
+      max_turns:
+        type: number
+        default: 60
+      timeout_minutes:
+        type: number
+        default: 45
+      pipeline_repo:
+        type: string
+        default: dawidprkk/agent-pipeline
+      pipeline_ref:
+        type: string
+        default: main
+
+jobs:
+  build:
+    # Hard gate, checked by GitHub before any runner starts:
+    # only the owner can trigger, and only on issues the owner wrote.
+    if: >-
+      github.event_name == 'issues' &&
+      github.event.label.name == 'agent:build' &&
+      github.event.sender.login == github.repository_owner &&
+      github.event.issue.user.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout_minutes }}
+    concurrency:
+      group: agent-build-${{ github.repository }}-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+    steps:
+      - name: Check out target repo
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Check out pipeline prompts
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ inputs.pipeline_repo }}
+          ref: ${{ inputs.pipeline_ref }}
+          path: .pipeline
+
+      - name: Keep pipeline files out of commits
+        run: echo ".pipeline/" >> .git/info/exclude
+
+      - name: Run builder agent
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          track_progress: true
+          # Only numbers and the repo name go into the prompt.
+          # The agent reads the issue text itself with `gh`.
+          prompt: |
+            You are the BUILDER agent in an automated pipeline.
+            Repository: ${{ github.repository }}
+            Issue number: ${{ github.event.issue.number }}
+            Repository owner: ${{ github.repository_owner }}
+
+            Read .pipeline/prompts/build.md first and follow it exactly.
+          claude_args: |
+            --model ${{ inputs.model }}
+            --max-turns ${{ inputs.max_turns }}
+            --allowedTools "Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(git:*)"
+
+      - name: Write run summary
+        if: always() && steps.claude.outputs.execution_file != ''
+        run: bash .pipeline/scripts/run-summary.sh "${{ steps.claude.outputs.execution_file }}" build >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload run log
+        if: always() && steps.claude.outputs.execution_file != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-build-${{ github.event.issue.number }}-${{ github.run_attempt }}
+          path: ${{ steps.claude.outputs.execution_file }}
+          retention-days: 30

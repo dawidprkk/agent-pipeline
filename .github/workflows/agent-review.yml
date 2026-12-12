@@ -1,0 +1,71 @@
+# Reviewer agent: a fresh agent reviews every pull request.
+# It can comment but cannot change code.
+name: Agent · Review
+
+on:
+  workflow_call:
+    inputs:
+      model:
+        type: string
+        default: claude-opus-5-5
+      max_turns:
+        type: number
+        default: 30
+      pipeline_repo:
+        type: string
+        default: dawidprkk/agent-pipeline
+      pipeline_ref:
+        type: string
+        default: main
+
+jobs:
+  review:
+    # Skip drafts. Skip PRs from forks (secrets are not available there anyway).
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: agent-review-${{ github.repository }}-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    steps:
+      - name: Check out target repo
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Check out pipeline prompts
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ inputs.pipeline_repo }}
+          ref: ${{ inputs.pipeline_ref }}
+          path: .pipeline
+
+      - name: Run reviewer agent
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          track_progress: true
+          prompt: |
+            You are the REVIEWER agent in an automated pipeline.
+            Repository: ${{ github.repository }}
+            Pull request number: ${{ github.event.pull_request.number }}
+
+            Read .pipeline/prompts/review.md first and follow it exactly.
+          claude_args: |
+            --model ${{ inputs.model }}
+            --max-turns ${{ inputs.max_turns }}
+            --permission-mode default
+            --allowedTools "Read,Glob,Grep,mcp__github_inline_comment__create_inline_comment,Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr comment:*),Bash(gh issue view:*)"
+
+      - name: Write run summary
+        if: always() && steps.claude.outputs.execution_file != ''
+        run: bash .pipeline/scripts/run-summary.sh "${{ steps.claude.outputs.execution_file }}" review >> "$GITHUB_STEP_SUMMARY"

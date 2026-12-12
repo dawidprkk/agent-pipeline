@@ -1,0 +1,49 @@
+# Fixer agent: the owner comments "@claude <what to change>" on a PR or issue.
+# This uses the action's built-in mention mode, so there is no fixed prompt.
+name: Agent · Fix
+
+on:
+  workflow_call:
+    inputs:
+      model:
+        type: string
+        default: claude-sonnet-5-5
+      max_turns:
+        type: number
+        default: 40
+      trigger_phrase:
+        type: string
+        default: "@claude"
+
+jobs:
+  fix:
+    if: >-
+      (github.event_name == 'issue_comment' || github.event_name == 'pull_request_review_comment') &&
+      contains(github.event.comment.body, inputs.trigger_phrase) &&
+      github.event.comment.user.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+    steps:
+      - name: Check out target repo
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Run fixer agent
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          trigger_phrase: ${{ inputs.trigger_phrase }}
+          # Only give the agent comments written by the owner or the bot.
+          include_comments_by_actor: "${{ github.repository_owner }},claude[bot]"
+          claude_args: |
+            --model ${{ inputs.model }}
+            --max-turns ${{ inputs.max_turns }}

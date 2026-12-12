@@ -1,0 +1,3 @@
+# Changes to agent config need the owner's review (enforced with branch protection).
+/.github/      @dawidprkk
+/CLAUDE.md     @dawidprkk
