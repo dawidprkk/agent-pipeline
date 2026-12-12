@@ -64,6 +64,8 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           track_progress: true
+          # The action only reacts to the label named here (default: "claude").
+          label_trigger: agent:build
           # Only numbers and the repo name go into the prompt.
           # The agent reads the issue text itself with `gh`.
           prompt: |
@@ -77,6 +79,14 @@ jobs:
             --model ${{ inputs.model }}
             --max-turns ${{ inputs.max_turns }}
             --allowedTools "Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(git:*)"
+
+      - name: Fail if the agent did not run
+        # The action can skip its work and still report success (for example,
+        # when it finds no trigger). Treat that as a failure, never a silent pass.
+        if: always() && steps.claude.outputs.execution_file == ''
+        run: |
+          echo "::error::The agent did not run. Check the 'Run builder agent' step log."
+          exit 1
 
       - name: Write run summary
         if: always() && steps.claude.outputs.execution_file != ''
