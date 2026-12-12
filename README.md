@@ -4,19 +4,11 @@ An automated pipeline that turns GitHub issues into reviewed pull requests, usin
 
 You write the issue. Agents plan, build, test and review. **You merge.**
 
-```mermaid
-flowchart LR
-    I[Issue] -->|label agent:plan| P[Planner agent]
-    P -->|plan comment| H1{You approve}
-    H1 -->|label agent:build| B[Builder agent]
-    I -->|label agent:build| B
-    B -->|opens PR| CI[CI: tests + lint]
-    B --> R[Reviewer agent]
-    R -->|inline comments| H2{You review}
-    H2 -->|"@claude fix ..."| F[Fixer agent]
-    F --> CI
-    H2 -->|merge| M[main]
-```
+<p align="center">
+  <img src="docs/pipeline.svg" alt="Flow: you write an issue; the planner agent posts a plan; you approve; the builder agent writes code and tests and opens a PR; CI runs; the reviewer agent comments; you review, ask the fixer agent for changes, or merge to main." width="100%">
+</p>
+
+<sub>Diagram source: [docs/pipeline.excalidraw](docs/pipeline.excalidraw). Open it at [excalidraw.com](https://excalidraw.com) to edit, then export as SVG.</sub>
 
 ## Why it is built this way
 

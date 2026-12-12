@@ -1,4 +1,4 @@
-yes# Learnings
+# Learnings
 
 What worked, what failed, and what changed because of it. Add an entry each time an agent fails in a new way.
 
