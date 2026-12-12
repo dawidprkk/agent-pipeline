@@ -42,6 +42,11 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           trigger_phrase: ${{ inputs.trigger_phrase }}
+          # Commit as the Claude app's real account. The action's default bot_id
+          # (41898282) is github-actions[bot], which GitHub treats as an outside
+          # contributor and holds its CI runs for approval.
+          bot_id: "209825114"
+          bot_name: "claude[bot]"
           # Only give the agent comments written by the owner or the bot.
           include_comments_by_actor: "${{ github.repository_owner }},claude[bot]"
           claude_args: |

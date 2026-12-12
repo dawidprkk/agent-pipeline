@@ -66,6 +66,11 @@ jobs:
           track_progress: true
           # The action only reacts to the label named here (default: "claude").
           label_trigger: agent:build
+          # Commit as the Claude app's real account. The action's default bot_id
+          # (41898282) is github-actions[bot], which GitHub treats as an outside
+          # contributor and holds its CI runs for approval.
+          bot_id: "209825114"
+          bot_name: "claude[bot]"
           # Only numbers and the repo name go into the prompt.
           # The agent reads the issue text itself with `gh`.
           prompt: |

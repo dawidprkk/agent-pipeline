@@ -14,6 +14,12 @@ What worked, what failed, and what changed because of it. Add an entry each time
 
 ## Entries
 
+### 2026-12-13: Agent commits looked like github-actions[bot] and needed approval
+**What happened:** The fixer pushed a commit to language-tutor#3. The CI and reviewer runs for it stopped with `action_required`.
+**Why:** claude-code-action's default `bot_id` is `41898282`. Its code calls that "Claude's bot ID", but it belongs to `github-actions[bot]`. So commits were attributed to `github-actions[bot]`, and our "require approval for outside contributors" setting held the runs.
+**Change:** Set `bot_id: "209825114"` (the real `claude[bot]` account) and `bot_name: "claude[bot]"` in the builder and fixer.
+**Result:** Commits now show the Claude app as their author. See the next fixer run to confirm whether CI still needs approval.
+
 ### 2026-12-12: The reviewer refused to review the builder's PR
 **What happened:** The builder opened language-tutor#3. The reviewer failed with "Workflow initiated by non-human actor: claude (type: Bot)".
 **Why:** claude-code-action ignores events from bots unless they are listed in `allowed_bots`. The builder's PRs are opened by the Claude app, which is a bot.
