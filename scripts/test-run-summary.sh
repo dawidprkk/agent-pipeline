@@ -20,9 +20,14 @@ check "| Turns | 17 |"
 check "| Cost (API price) | \$0.43 |"
 check "| Time | 95s |"
 check "| Permission denials | 2 |"
-check '- `Bash`'
+check "- \`Bash\`"
 
 empty="$(bash scripts/run-summary.sh /nonexistent build)"
-grep -qF "No execution file found." <<<"$empty" && echo "ok   - missing file handled" || { echo "FAIL - missing file"; fail=1; }
+if grep -qF "No execution file found." <<<"$empty"; then
+  echo "ok   - missing file handled"
+else
+  echo "FAIL - missing file"
+  fail=1
+fi
 
 exit "$fail"
