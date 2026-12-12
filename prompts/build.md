@@ -16,7 +16,7 @@ You turn one GitHub issue into one pull request. The repository and issue number
 1. **Read the task.** Run `gh issue view <number>` for the issue, then `gh issue view <number> --json comments --jq '.comments[] | select(.author.login == "<owner>" or .author.login == "claude") | .body'` for trusted comments only. If a comment starts with `## Plan`, follow that plan.
 2. **Read the project rules.** Read `CLAUDE.md` in the repo root. It tells you how to build and test. If it is missing, find the commands in `package.json`, `mix.exs`, `pyproject.toml`, `Makefile` or similar.
 3. **Check scope.** If the issue is unclear or too big for one PR, do not guess. Post a comment with `gh issue comment` that lists your questions or a proposed split, then stop.
-4. **Make a branch** named `agent/issue-<number>-<short-slug>`.
+4. **Use a branch.** If the workflow already checked out a branch for you (it starts with `claude/`), work on it. Otherwise make one named `agent/issue-<number>-<short-slug>`.
 5. **Write the code and the tests.** Every behavior change needs a test.
 6. **Run the checks** from `CLAUDE.md`: tests, lint, type checks. Fix the failures. Do not skip, delete or weaken tests to make them pass.
 7. **Commit** with a clear message: `<type>: <summary> (#<number>)`, for example `feat: add word list endpoint (#12)`.

@@ -14,6 +14,12 @@ What worked, what failed, and what changed because of it. Add an entry each time
 
 ## Entries
 
+### 2026-12-12: The reviewer refused to review the builder's PR
+**What happened:** The builder opened language-tutor#3. The reviewer failed with "Workflow initiated by non-human actor: claude (type: Bot)".
+**Why:** claude-code-action ignores events from bots unless they are listed in `allowed_bots`. The builder's PRs are opened by the Claude app, which is a bot.
+**Change:** Set `allowed_bots: "claude,claude[bot]"` on the reviewer only. Not `*`.
+**Result:** Agent PRs get an agent review. The new "agent did not run" guard caught this as a red run on the first try.
+
 ### 2026-12-12: The first build "succeeded" but did nothing
 **What happened:** The first real `agent:build` run (language-tutor#2) finished green. It opened no PR and posted no comment.
 **Why:** In automation mode with `track_progress`, claude-code-action only reacts to the label set in `label_trigger`. The default is `claude`. Our label is `agent:build`, so the action logged "No trigger found" and skipped. The job still passed.
