@@ -14,6 +14,7 @@ Agents read text that other people can write: issues, comments, PR bodies, code.
 | GitHub permissions | Each job asks only for the permissions it needs | `permissions:` |
 | Roadmap separation | The roadmap agent gets the read-only workflow token, not the Claude app token. Issues are created by a script in a separate job, only after the owner adds `plan:approved` | `agent-roadmap.yml` |
 | Dispatcher | Only wakes up for the owner's actions (closing an issue, approving a roadmap, a manual run). Starts only issues already in the approved queue, at most `max_parallel` at once | `agent-dispatch.yml` |
+| Gate | A script merges an agent PR only after: review `pass`, required checks green, under the size limit, no protected files, not security-sensitive. Off unless the repo variable `AGENT_AUTOMERGE=true` | `agent-gate.yml`, `scripts/gate.sh` |
 | Branch protection | `main` needs a PR, green CI and your approval | target repo settings |
 | Forks | The reviewer skips fork PRs. GitHub hides secrets from them anyway | `agent-review.yml` |
 
@@ -31,7 +32,7 @@ Do these once in every repo that holds the `CLAUDE_CODE_OAUTH_TOKEN` secret.
 **Settings → Actions → General**
 - [ ] *Fork pull request workflows from outside collaborators*: **Require approval for all external contributors**
 - [ ] *Workflow permissions*: **Read repository contents** (read-only default). The agent jobs ask for more themselves.
-- [ ] *Allow GitHub Actions to create and approve pull requests*: **off**
+- [ ] *Allow GitHub Actions to create and approve pull requests*: **off**, unless you use auto-merge. The gate needs it **on**, so its approval counts. That is safe because only workflows in your repo can use that approval, agents never get the workflow token, and changes to `.github/` need your own approval. Keep 1 required approval on `main`.
 - [ ] *Actions permissions*: **Allow select actions**: `actions/*`, `anthropics/claude-code-action@*`, `oven-sh/setup-bun@*` (used inside claude-code-action), `dawidprkk/agent-pipeline/*`. `scripts/harden-repo.sh` applies all of these settings.
 
 **Settings → Rules → Rulesets** (rule for the default branch)
@@ -59,6 +60,8 @@ Do these once in every repo that holds the `CLAUDE_CODE_OAUTH_TOKEN` secret.
 - Never turn on `show_full_output` in a public repo. It can print secrets to the logs.
 
 ## Known limits
+
+- With auto-merge on, agent code reaches `main` without a human reading it. The guards are the AI review, CI, the size limit and the sensitive-change rule. Don't deploy every merge to `main`: deploy releases you tag.
 
 - The builder and fixer run in the action's default auto mode, so their `--allowedTools` list is not strict. They need to run each project's build and test commands, and those differ per project. Branch protection and human review are the real guard here.
 - A malicious dependency or test script in the target repo runs with the builder's token. Only connect repos you trust.

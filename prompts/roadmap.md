@@ -19,7 +19,7 @@ Your task message names the repository, the spec file and the maximum number of 
    - `gh pr list --state all --limit 100 --json number,title,state`
 
    Don't propose work that is done, in an open PR, or already an open issue. A task may depend on an open issue by its number.
-4. Pick the next tasks in build order, up to the maximum. Follow the spec's milestones: finish the current milestone before starting the next one.
+4. Pick the next tasks in build order, up to the maximum. Follow the spec's milestones: finish the current milestone before starting the next one. Respect the spec's decisions log. If nothing is left that an agent can build without a human decision, write `{"tasks": []}` and explain why in the summary.
 5. Each task must:
    - fit in one small PR (about 300 changed lines or less). Split bigger work.
    - be doable without a human decision. If a decision is needed, make no task for it. List it under "Decisions needed" instead.

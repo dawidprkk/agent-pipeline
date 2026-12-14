@@ -4,7 +4,7 @@ Reusable GitHub Actions workflows that run Claude Code agents (plan, build, revi
 
 ## Commands
 
-- Test: `bash scripts/test-run-summary.sh && bash scripts/test-roadmap.sh && bash scripts/test-dispatch.sh`
+- Test: `bash scripts/test-run-summary.sh && bash scripts/test-roadmap.sh && bash scripts/test-dispatch.sh && bash scripts/test-gate.sh`
 - Lint workflows: `actionlint` (install: `brew install actionlint`)
 - Lint scripts: `shellcheck scripts/*.sh` (install: `brew install shellcheck`)
 

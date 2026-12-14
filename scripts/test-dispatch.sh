@@ -39,7 +39,7 @@ setup() {  # setup "<running issues>" "<queued issues>"
   (eval "$2") | jq -s . >"$tmp/data/list-agent:queued.json"
 }
 run() {  # run <max_parallel>
-  PATH="$tmp/bin:$PATH" GH_REPO=o/r FAKE_DIR="$tmp/data" DISPATCH_OUTPUT="$tmp/started.json" \
+  PATH="$tmp/bin:$PATH" GH_REPO=o/r FAKE_DIR="$tmp/data" DISPATCH_OUTPUT="$tmp/started.json" DISPATCH_EMPTY="$tmp/empty" \
     bash "$script" pick "$1" >"$tmp/report.md" 2>&1
 }
 started() { jq -c . "$tmp/started.json"; }
@@ -88,6 +88,10 @@ check "issues without a lane run one at a time" "[ \"\$(started)\" = '[30]' ]"
 setup ":" ":"
 run 2
 check "empty queue starts nothing" "[ \"\$(started)\" = '[]' ] && grep -q 'The queue is empty' '$tmp/report.md'"
+check "empty queue with nothing running is done" "[ \"\$(cat '$tmp/empty')\" = true ]"
+setup "issue 15 python" ":"
+run 2
+check "empty queue with a running build is not done" "[ \"\$(cat '$tmp/empty')\" = false ]"
 
 # 8. Bad input.
 setup ":" ":"

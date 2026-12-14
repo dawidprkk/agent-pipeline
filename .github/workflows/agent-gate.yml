@@ -1,0 +1,122 @@
+# Gate: acts on the reviewer's verdict for an agent PR. No AI decides here;
+# scripts/gate.sh does.
+#
+#   fix       -> runs the fixer on the PR (at most max_fix_rounds times)
+#   pass      -> waits for required checks; if green, small enough and no
+#                protected files: approves, merges, then runs the dispatcher
+#   escalate  -> labels needs-decision and @mentions the owner
+#
+# Merging needs two things in the target repo: the repo variable
+# AGENT_AUTOMERGE=true (the kill switch; without it the gate only labels the
+# PR agent:ready), and "Allow GitHub Actions to approve pull requests".
+name: Agent · Gate
+
+on:
+  workflow_call:
+    inputs:
+      verdict:
+        description: The reviewer's verdict JSON (from agent-review.yml)
+        type: string
+        default: ""
+      max_fix_rounds:
+        type: number
+        default: 2
+      max_lines:
+        description: Larger PRs go to the owner (lockfiles not counted)
+        type: number
+        default: 600
+      max_parallel:
+        description: Passed to the dispatcher after a merge
+        type: number
+        default: 2
+      pipeline_repo:
+        type: string
+        default: dawidprkk/agent-pipeline
+      pipeline_ref:
+        type: string
+        default: main
+    outputs:
+      queue_empty:
+        description: '"true" when, after a merge, no queued or running issues are left'
+        value: ${{ jobs.dispatch.outputs.queue_empty }}
+
+jobs:
+  decide:
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    # Long enough to wait for required checks (gate.sh waits up to 15 minutes).
+    timeout-minutes: 20
+    concurrency:
+      group: agent-gate-${{ github.repository }}-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      checks: read
+      statuses: read
+    outputs:
+      action: ${{ steps.decide.outputs.action }}
+    steps:
+      - name: Check out pipeline scripts
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ inputs.pipeline_repo }}
+          ref: ${{ inputs.pipeline_ref }}
+          path: .pipeline
+          persist-credentials: false
+
+      - name: Decide
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          AUTOMERGE: ${{ vars.AGENT_AUTOMERGE }}
+          GATE_OUTPUT: ${{ runner.temp }}/gate-action
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          VERDICT: ${{ inputs.verdict }}
+          MAX_FIX_ROUNDS: ${{ inputs.max_fix_rounds }}
+          MAX_LINES: ${{ inputs.max_lines }}
+        run: |
+          bash .pipeline/scripts/gate.sh decide "$PR" "$HEAD_SHA" "$VERDICT" "$MAX_FIX_ROUNDS" "$MAX_LINES" >> "$GITHUB_STEP_SUMMARY"
+          echo "action=$(cat "$GATE_OUTPUT")" >> "$GITHUB_OUTPUT"
+
+  fix:
+    needs: decide
+    if: needs.decide.outputs.action == 'fix'
+    # A `uses:` line can't contain expressions, so this calls the fixer from main.
+    uses: dawidprkk/agent-pipeline/.github/workflows/agent-fix.yml@main
+    with:
+      pr_number: ${{ github.event.pull_request.number }}
+      pipeline_repo: ${{ inputs.pipeline_repo }}
+      pipeline_ref: ${{ inputs.pipeline_ref }}
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+    secrets: inherit
+
+  # A merge made with the workflow token starts no new workflow runs (GitHub
+  # prevents loops), so the gate runs the dispatcher itself.
+  dispatch:
+    needs: decide
+    if: needs.decide.outputs.action == 'merged'
+    uses: dawidprkk/agent-pipeline/.github/workflows/agent-dispatch.yml@main
+    with:
+      from_gate: true
+      max_parallel: ${{ inputs.max_parallel }}
+      pipeline_repo: ${{ inputs.pipeline_repo }}
+      pipeline_ref: ${{ inputs.pipeline_ref }}
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+    secrets: inherit

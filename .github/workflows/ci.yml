@@ -31,3 +31,6 @@ jobs:
 
       - name: Test dispatch script
         run: bash scripts/test-dispatch.sh
+
+      - name: Test gate script
+        run: bash scripts/test-gate.sh

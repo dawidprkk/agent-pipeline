@@ -86,6 +86,13 @@ jobs:
           # contributor and holds its CI runs for approval.
           bot_id: "209825114"
           bot_name: "claude[bot]"
+          # A dispatched build can start from the event of a PR the builder
+          # opened (the gate merges it, then dispatches), so the actor may be
+          # the Claude app. Allow only that bot, never "*".
+          allowed_bots: "claude,claude[bot]"
+          # On that PR event the action would block running tests, because the
+          # PR's author is a bot. The builder must run the project's tests.
+          restrict_untrusted_prs: "false"
           # Only numbers and the repo name go into the prompt.
           # The agent reads the issue text itself with `gh`.
           prompt: |
@@ -111,6 +118,17 @@ jobs:
       - name: Write run summary
         if: always() && steps.claude.outputs.execution_file != ''
         run: bash .pipeline/scripts/run-summary.sh "${{ steps.claude.outputs.execution_file }}" build >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Ask the owner if no PR was opened
+        # The builder stops without a PR when the issue is unclear. Then its
+        # lane must wait for the owner, and the owner must hear about it.
+        if: always() && steps.claude.outputs.execution_file != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          ISSUE: ${{ inputs.issue_number || github.event.issue.number }}
+        run: bash .pipeline/scripts/gate.sh check-build "$ISSUE" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload run log
         if: always() && steps.claude.outputs.execution_file != ''

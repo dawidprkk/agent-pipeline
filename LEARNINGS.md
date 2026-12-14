@@ -18,7 +18,7 @@ What worked, what failed, and what changed because of it. Add an entry each time
 **What happened:** On language-tutor#14 the fixer pushed a fix. CI waited for the owner to click "approve and run", and the reviewer failed with "Workflow initiated by non-human actor: github-actions".
 **Why:** The commit's author was `claude[bot]`, but the *push* was made with the workflow's `GITHUB_TOKEN`, so GitHub saw `github-actions[bot]` as the actor. `actions/checkout` v6 stores its token in a separate file linked through an `includeIf` entry. claude-code-action removes the token only from `include.path` entries, so it missed it (its log said "No existing authentication headers to remove"). Git then sent the leftover workflow token instead of the Claude app token. The builder hid the problem: its first push goes to a new branch, and the PR itself is opened with the app token.
 **Change:** `persist-credentials: false` on every target-repo checkout. Now the only credential git has is the one the action sets: the Claude app token. Not done: allowing `github-actions` in `allowed_bots`, or turning off "approve and run". Both would hide the problem and widen access.
-**Result:** (to confirm on the next fixer push)
+**Result:** Confirmed on language-tutor#24: the fixer's push ran as `claude[bot]`; CI and the reviewer started without an approval step.
 
 ### 2026-12-13: Review results disappeared behind a placeholder comment
 **What happened:** After switching the reviewer to one "sticky" comment, re-reviews showed only "I'll analyze this and get back to you." The run log had the real verdict (✅, 0 findings). The PR didn't show it.

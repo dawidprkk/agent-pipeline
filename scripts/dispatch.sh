@@ -14,7 +14,8 @@
 # A started issue moves from agent:queued to agent:build.
 #
 # Prints a Markdown report on stdout. Writes the started issue numbers as a
-# JSON list to $DISPATCH_OUTPUT (for the build matrix).
+# JSON list to $DISPATCH_OUTPUT (for the build matrix). If DISPATCH_EMPTY is
+# set, writes "true" there when nothing is queued or running any more.
 # Needs GH_REPO (owner/repo) and GH_TOKEN.
 set -euo pipefail
 
@@ -77,9 +78,16 @@ cmd_pick() {
     count=$((count + 1))
   done < <(jq -c '.[]' <<<"$queued")
 
+  local empty=false
   if ! jq -e 'length > 0' <<<"$queued" >/dev/null; then
-    echo "The queue is empty."
+    if ((count == 0)); then
+      empty=true
+      echo "The queue is empty and nothing is running: the roadmap is done."
+    else
+      echo "The queue is empty."
+    fi
   fi
+  [[ -n "${DISPATCH_EMPTY:-}" ]] && echo "$empty" >"$DISPATCH_EMPTY"
   printf '%s\n' ${started[@]+"${started[@]}"} | jq -cs 'map(select(. != null))' >"$DISPATCH_OUTPUT"
 }
 

@@ -1,11 +1,11 @@
 # agent-pipeline
 
-An automated pipeline that turns GitHub issues into reviewed pull requests, using Claude Code agents in GitHub Actions.
+An automated pipeline that turns a product spec into merged, reviewed code, using Claude Code agents in GitHub Actions.
 
-You write the issue. Agents plan, build, test and review. **You merge.**
+You approve the plan. Agents build, test, review and fix. A script with fixed rules merges. **You decide when it gets stuck.**
 
 <p align="center">
-  <img src="docs/pipeline.svg" alt="Flow: you write an issue; the planner agent posts a plan; you approve; the builder agent writes code and tests and opens a PR; CI runs; the reviewer agent comments; you review, ask the fixer agent for changes, or merge to main." width="100%">
+  <img src="docs/pipeline.svg" alt="Flow: the roadmap agent reads the spec and proposes issues; you approve the plan; the dispatcher starts queued issues; the builder opens a PR; CI and the reviewer agent check it; the gate sends it to the fixer, merges it, or asks you; after a merge the dispatcher starts the next issue." width="100%">
 </p>
 
 <sub>Diagram source: [docs/pipeline.excalidraw](docs/pipeline.excalidraw). Open it at [excalidraw.com](https://excalidraw.com) to edit, then export as SVG.</sub>
@@ -16,7 +16,7 @@ You write the issue. Agents plan, build, test and review. **You merge.**
 - **Reusable workflows.** The logic lives here. A target repo adds one file (`templates/agent.yml`) and calls these workflows. When a prompt improves, every project gets the change.
 - **Least privilege.** The planner and reviewer run in strict mode with a read-only tool list. Only the builder and fixer can push.
 - **Untrusted input stays out of prompts.** Prompts get only the repo name and issue/PR number. Agents read the issue text themselves, and their prompt tells them to treat it as data. Only the repo owner can start the plan, build and fix agents.
-- **Humans merge.** Agents never merge or push to `main`.
+- **Agents never merge.** No agent can approve or merge. A script (the gate) merges only when fixed rules pass, and GitHub enforces that the gate approved. Workflow files, `CLAUDE.md` and security-sensitive changes always wait for a human.
 - **Every run is measured.** Each run writes a summary to the Actions page with cost, turns, time and **permission denials**. Denials matter: a run can show "success" while the agent was blocked from doing its job.
 
 ## Repo layout
@@ -29,6 +29,7 @@ You write the issue. Agents plan, build, test and review. **You merge.**
   agent-fix.yml      fixer, "@claude" mentions (reusable)
   agent-roadmap.yml  roadmap planner: spec -> approved issues (reusable)
   agent-dispatch.yml dispatcher: starts the next unblocked issues (reusable)
+  agent-gate.yml     gate: fix, merge or escalate after a review (reusable)
   ci.yml             lint + tests for this repo
 prompts/             one instruction file per agent
 scripts/
@@ -37,6 +38,7 @@ scripts/
   run-summary.sh     turn a run log into a Markdown summary
   roadmap.sh         check a roadmap plan and create its issues (no AI)
   dispatch.sh        pick the next issues to build (no AI)
+  gate.sh            decide fix / merge / escalate for a PR (no AI)
 templates/           files a target repo copies
 evals/               benchmark of past issues (see evals/README.md)
 docs/                design and security notes
@@ -77,7 +79,25 @@ The dispatcher is a script, not an agent. It starts the builder on a queued issu
 
 It wakes up when a roadmap is approved, when you close an issue (merging a PR that says `Closes #N` does this), or when you run *Agents* by hand with `job: dispatch`. A started issue moves from `agent:queued` to `agent:build`. If a build fails, its issue keeps `agent:build` and holds its lane until you look at it: nothing piles up behind a broken task.
 
-You still review and merge every PR. Merging is what moves the queue forward.
+A merge is what moves the queue forward: either the gate merges (see below), or you do.
+
+## Gate: fix, merge, or ask
+
+After each review of an agent PR, the gate (a script, not an agent) reads the reviewer's verdict. The reviewer returns it as checked JSON: `pass`, `fix` or `escalate`, plus a `sensitive` flag.
+
+| Verdict | What the gate does |
+|---|---|
+| `fix` | Runs the fixer on the PR. At most 2 rounds, then it asks you. |
+| `pass` | Waits for the required checks. Merges if they are green, the PR is under 600 changed lines (lockfiles not counted), and it touches no protected files. Lists any dependency changes in the merge comment. Then runs the dispatcher. |
+| `escalate`, or `sensitive` | Asks you. |
+
+"Asks you" means: the PR and its issue get the label `needs-decision`, and a comment @mentions you, so GitHub notifies you. Only that lane stops. The other lanes keep working. The builder also asks you when it finishes without a PR (for example, when the issue was unclear).
+
+When nothing is queued or running any more, the roadmap agent proposes the next batch from the spec. It waits for your `plan:approved`, like any proposal.
+
+**Two switches in the target repo:**
+- The repo variable `AGENT_AUTOMERGE=true` turns merging on. Without it (the default), the gate only adds the label `agent:ready` and you merge. This is also the kill switch.
+- *Settings → Actions → General → Allow GitHub Actions to create and approve pull requests* must be on, so the gate's approval counts. Keep one required approval on `main`: then no PR merges unless the gate (or you) approved it.
 
 The spec can live in a private repo: set `spec_repo` and save a read-only deploy key for it as the secret `SPEC_DEPLOY_KEY`. The issues are public, so the agent is told to give each task only the detail the builder needs.
 
@@ -131,7 +151,9 @@ Real numbers from [language-tutor](https://github.com/dawidprkk/language-tutor).
 - [x] Run summaries with cost and permission denials
 - [x] Roadmap planner: spec → approved, ordered issues
 - [x] Dispatcher: start the next unblocked `agent:queued` issue automatically
-- [ ] Replanner: reorder work when a build fails; ask the owner before big changes
+- [x] Gate: automatic fix rounds, merge on fixed rules, escalate to the owner
+- [x] Next batch proposed automatically when the queue is empty
+- [ ] Replanner: reorder the queue after an escalation
 - [ ] Eval runner over `evals/cases`
 - [ ] Telemetry to Langfuse via OpenTelemetry
 - [ ] Results dashboard (Vercel)

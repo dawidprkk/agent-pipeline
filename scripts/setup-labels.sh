@@ -16,5 +16,9 @@ create "agent:queued" "bfdadc" "Created from an approved roadmap; add agent:buil
 create "plan:proposal" "fbca04" "Roadmap proposal from the roadmap agent"
 create "plan:approved" "0e8a16" "Owner approved the roadmap; a script creates the issues"
 create "plan:applied"  "c2e0c6" "Issues for this roadmap were created"
+create "needs-decision" "d93f0b" "The pipeline stopped: the owner must decide"
+create "agent:ready"   "0e8a16" "Gate passed; auto-merge is off, so the owner merges"
+create "fix-round-1"   "f9d0c4" "Automatic fix round 1"
+create "fix-round-2"   "f9d0c4" "Automatic fix round 2"
 
 echo "Labels ready in $repo"
