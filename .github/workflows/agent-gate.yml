@@ -68,6 +68,18 @@ jobs:
           path: .pipeline
           persist-credentials: false
 
+      # GitHub drops a job output that it thinks may contain a secret ("Skip
+      # output 'verdict' since it may contain secret"), so the verdict can
+      # arrive empty even though the reviewer gave one. Read it from the
+      # reviewer's log artifact in this same run instead.
+      - name: Download review log (verdict input is empty)
+        if: inputs.verdict == ''
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: agent-review-${{ github.event.pull_request.number }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/review-log
+
       - name: Decide
         id: decide
         env:
@@ -81,7 +93,14 @@ jobs:
           VERDICT: ${{ inputs.verdict }}
           MAX_FIX_ROUNDS: ${{ inputs.max_fix_rounds }}
           MAX_LINES: ${{ inputs.max_lines }}
+          REVIEW_LOG: ${{ runner.temp }}/review-log/claude-execution-output.json
         run: |
+          if [[ -z "$VERDICT" && -f "$REVIEW_LOG" ]]; then
+            VERDICT=$(jq -c '[.[] | select(.type == "result")] | last | .structured_output // empty' "$REVIEW_LOG" 2>/dev/null || true)
+            if [[ -n "$VERDICT" ]]; then
+              echo "Verdict output was empty; read it from the review log." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
           bash .pipeline/scripts/gate.sh decide "$PR" "$HEAD_SHA" "$VERDICT" "$MAX_FIX_ROUNDS" "$MAX_LINES" >> "$GITHUB_STEP_SUMMARY"
           echo "action=$(cat "$GATE_OUTPUT")" >> "$GITHUB_OUTPUT"
 
