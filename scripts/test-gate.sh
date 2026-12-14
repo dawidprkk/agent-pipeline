@@ -40,7 +40,7 @@ setup() {
   : >"$D/log"
   jq -n '{state: "open", draft: false, user: {login: "claude[bot]"}, head: {sha: "abc"},
           body: "Closes #15\n\nWhat changed", labels: [{name: "agent-pr"}]}' | jq "${1:-.}" >"$D/pr.json"
-  echo '[{"filename": "core/x.py", "additions": 40, "deletions": 2},
+  printf '%s\n' '[{"filename": "core/x.py", "additions": 40, "deletions": 2},
          {"filename": "pyproject.toml", "additions": 1, "deletions": 0, "patch": "@@ -1 +1,2 @@\n deps = [\n+  \"spacy>=3.8\","}]' >"$D/files.json"
   echo '[{"name": "python", "bucket": "pass"}, {"name": "web", "bucket": "pass"}]' >"$D/checks.json"
 }
