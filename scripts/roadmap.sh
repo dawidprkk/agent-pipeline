@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Backticks in single quotes in this file are Markdown, not shell.
+# shellcheck disable=SC2016
 # Deterministic half of the roadmap planner. No AI runs here.
 #
 #   roadmap.sh validate <plan.json> <max_tasks>
@@ -16,9 +18,6 @@
 #
 # propose and apply need GH_REPO (owner/repo) and GH_TOKEN in the environment.
 set -euo pipefail
-# Backticks in single quotes below are Markdown, not shell.
-# shellcheck disable=SC2016
-
 JSON_MARKER='<!-- roadmap-json -->'
 
 die() { echo "::error::$*" >&2; exit 1; }
