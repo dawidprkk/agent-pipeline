@@ -18,7 +18,9 @@ jobs:
       - name: Lint workflows (actionlint)
         run: |
           bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
-          ./actionlint -color
+          # actionlint's built-in list of claude-code-action inputs is older than
+          # the action: restrict_untrusted_prs exists on @v1 (checked in its action.yml).
+          ./actionlint -color -ignore 'input "restrict_untrusted_prs" is not defined'
 
       - name: Lint shell scripts (shellcheck)
         run: shellcheck scripts/*.sh
