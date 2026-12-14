@@ -174,6 +174,9 @@ jobs:
 
   post:
     needs: propose
+    # always(): a manual run skips `check`, and a skipped job anywhere upstream
+    # would otherwise skip this one too, even when `propose` succeeded.
+    if: always() && needs.propose.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
