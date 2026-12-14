@@ -178,8 +178,31 @@ cmd_check_build() {
     say "Issue #$issue has an open PR."
     return 0
   fi
+  local work result denials line
+  work=$(mktemp -d)
+  result=""
+  denials=0
+  if [[ -n "${EXEC_FILE:-}" && -s "$EXEC_FILE" ]]; then
+    result=$(jq -r '[.[] | select(.type == "result")] | last | .result // ""' "$EXEC_FILE" 2>/dev/null | head -c 2500 || true)
+    denials=$(jq -r '[.[] | select(.type == "result")] | last | (.permission_denials // []) | length' "$EXEC_FILE" 2>/dev/null || echo 0)
+  fi
+  {
+    echo "@$OWNER **Decision needed:** the builder finished without opening a PR. This lane waits for you."
+    echo
+    if ((denials > 0)); then
+      echo "⚠️ The builder was blocked $denials times by its tool permissions. That is usually a **pipeline problem**, not a problem with this issue: check the run log, fix the pipeline, then retry."
+      echo
+    fi
+    if [[ -n "$result" ]]; then
+      echo "**The builder's last message:**"
+      echo
+      while IFS= read -r line; do echo "> $line"; done <<<"$result"
+      echo
+    fi
+    echo 'To retry: answer or change the issue if needed, then remove `needs-decision` and `agent:build`, and add `agent:build` again.'
+  } >"$work/comment.md"
   gh issue edit "$issue" --add-label needs-decision >/dev/null
-  gh issue comment "$issue" --body "@$OWNER **Decision needed:** the builder finished without opening a PR. It may have asked questions above. This lane waits for you. Answer, change the issue, then remove \`needs-decision\` and add \`agent:build\` again." >/dev/null
+  gh issue comment "$issue" --body-file "$work/comment.md" >/dev/null
   say "Escalated issue #$issue: no PR."
 }
 

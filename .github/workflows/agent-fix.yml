@@ -23,6 +23,12 @@ on:
       pipeline_ref:
         type: string
         default: main
+      project_tools:
+        description: >-
+          Extra tools the agent may use to build and test this project. The default
+          covers uv, npm and make. Add more in the caller, for example "Bash(mix:*)".
+        type: string
+        default: "Bash(uv:*),Bash(npm:*),Bash(npx:*),Bash(node:*),Bash(make:*),Bash(ls:*),Bash(mkdir:*)"
       pr_number:
         description: Set by the gate. 0 = mention mode.
         type: number
@@ -110,7 +116,7 @@ jobs:
           claude_args: |
             --model ${{ inputs.model }}
             --max-turns ${{ inputs.max_turns }}
-            --allowedTools "Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr checks:*),Bash(gh pr comment:*),Bash(gh run view:*),Bash(gh api repos/*/pulls/*/comments:*),Bash(gh issue view:*),Bash(git:*)"
+            --allowedTools "Read,Write,Edit,MultiEdit,Glob,Grep,LS,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr checks:*),Bash(gh pr comment:*),Bash(gh run view:*),Bash(gh api repos/*/pulls/*/comments:*),Bash(gh issue view:*),Bash(git:*),${{ inputs.project_tools }}"
 
       - name: Fail if the agent did not run
         if: always() && inputs.pr_number > 0 && steps.auto.outputs.execution_file == ''

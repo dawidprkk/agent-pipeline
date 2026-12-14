@@ -21,6 +21,12 @@ on:
       pipeline_ref:
         type: string
         default: main
+      project_tools:
+        description: >-
+          Extra tools the agent may use to build and test this project. The default
+          covers uv, npm and make. Add more in the caller, for example "Bash(mix:*)".
+        type: string
+        default: "Bash(uv:*),Bash(npm:*),Bash(npx:*),Bash(node:*),Bash(make:*),Bash(ls:*),Bash(mkdir:*)"
       issue_number:
         description: Set by the dispatcher. 0 = use the issue from the label event.
         type: number
@@ -102,10 +108,13 @@ jobs:
             Repository owner: ${{ github.repository_owner }}
 
             Read .pipeline/prompts/build.md first and follow it exactly.
+          # List the editing tools explicitly. A dispatched build runs without
+          # track_progress, and then the action adds no tools of its own: the
+          # first dispatched build was blocked from writing any file.
           claude_args: |
             --model ${{ inputs.model }}
             --max-turns ${{ inputs.max_turns }}
-            --allowedTools "Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(git:*)"
+            --allowedTools "Read,Write,Edit,MultiEdit,Glob,Grep,LS,Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(git:*),${{ inputs.project_tools }}"
 
       - name: Fail if the agent did not run
         # The action can skip its work and still report success (for example,
@@ -128,6 +137,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           OWNER: ${{ github.repository_owner }}
           ISSUE: ${{ inputs.issue_number || github.event.issue.number }}
+          EXEC_FILE: ${{ steps.claude.outputs.execution_file }}
         run: bash .pipeline/scripts/gate.sh check-build "$ISSUE" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload run log
