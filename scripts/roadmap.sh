@@ -10,6 +10,7 @@
 #   roadmap.sh extract <issue-body.md>
 #       Print the plan JSON stored in a proposal issue body.
 #   roadmap.sh propose <plan.json> <summary.md> <max_tasks>
+#       With SKIP_IF_OPEN=true, posts nothing if a proposal is already open.
 #       Validate, then open the proposal issue (label plan:proposal).
 #   roadmap.sh apply <proposal-issue-number> <max_tasks>
 #       Read the approved (maybe hand-edited) plan from the proposal issue,
@@ -125,6 +126,16 @@ cmd_propose() {
   # GitHub's limit for an issue body is 65,536 characters.
   if (($(wc -c <"$body") > 65000)); then
     die "the proposal is too long for one issue. Lower max_tasks or shorten the task bodies."
+  fi
+  # Automatic proposals: check again right before posting. The first check ran
+  # before the agent's long run, so another proposal may have been posted since.
+  if [[ "${SKIP_IF_OPEN:-}" == "true" ]]; then
+    local open
+    open=$(gh issue list --label plan:proposal --state open --json number | jq -r '[.[].number | "#\(.)"] | join(", ")')
+    if [[ -n "$open" ]]; then
+      echo "A proposal is already open ($open). This automatic proposal was not posted."
+      return 0
+    fi
   fi
   gh issue create --title "Roadmap proposal $(date -u +%Y-%m-%d)" --label plan:proposal --body-file "$body"
 }
