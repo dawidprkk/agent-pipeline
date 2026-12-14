@@ -9,6 +9,10 @@
 #           proposes issues from the spec; label the proposal plan:approved to create them
 # Dispatch: starts queued issues when their blockers are closed. Runs after a
 #           roadmap is approved, when you close an issue, or by hand (job: dispatch)
+# Gate:     after each review of an agent PR: runs the fixer, merges, or asks
+#           you (label needs-decision). Merging needs the repo variable
+#           AGENT_AUTOMERGE=true and "Allow GitHub Actions to approve PRs".
+#           When nothing is left, the roadmap agent proposes the next batch.
 #
 # Tip: once the pipeline is stable, pin @main to a tag such as @v1.
 name: Agents
@@ -92,6 +96,47 @@ jobs:
       contents: read
       pull-requests: write
       id-token: write
+    secrets: inherit
+
+  gate:
+    needs: review
+    # Also runs when the review skipped a draft: a draft from the builder means
+    # it got stuck, and the gate tells you.
+    if: >-
+      !cancelled() && needs.review.result != 'failure' &&
+      github.event_name == 'pull_request'
+    uses: dawidprkk/agent-pipeline/.github/workflows/agent-gate.yml@main
+    with:
+      verdict: ${{ needs.review.outputs.verdict }}
+      # max_fix_rounds: 2
+      # max_lines: 600
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      checks: read
+      statuses: read
+      id-token: write
+      actions: read
+    secrets: inherit
+
+  roadmap-next:
+    # When the last queued issue is done, propose the next batch from the spec.
+    # It waits for your plan:approved like any proposal.
+    needs: [dispatch, gate]
+    if: >-
+      !cancelled() &&
+      (needs.dispatch.outputs.queue_empty == 'true' || needs.gate.outputs.queue_empty == 'true')
+    uses: dawidprkk/agent-pipeline/.github/workflows/agent-roadmap.yml@main
+    with:
+      propose: true
+      # Use the same spec settings as the roadmap job above:
+      # spec_repo: you/your-private-spec
+      # spec_path: SPEC.md
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
     secrets: inherit
 
   fix:

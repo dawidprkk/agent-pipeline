@@ -4,7 +4,8 @@
 # It wakes up when:
 #   - the owner closes an issue (usually by merging a PR that says "Closes #N"),
 #   - the owner approves a roadmap (after its issues are created),
-#   - the owner runs the "Agents" workflow by hand with job = dispatch.
+#   - the owner runs the "Agents" workflow by hand with job = dispatch,
+#   - the gate merged an agent PR (agent-gate.yml calls it with from_gate).
 #
 # It starts an issue only when its "blocked by" issues are closed, its lane is
 # free, and fewer than max_parallel builds are running. Each started issue
@@ -24,10 +25,19 @@ on:
       pipeline_ref:
         type: string
         default: main
+      from_gate:
+        description: Set by agent-gate.yml after it merged a PR
+        type: boolean
+        default: false
+    outputs:
+      queue_empty:
+        description: '"true" when nothing is queued or running any more'
+        value: ${{ jobs.pick.outputs.queue_empty }}
 
 jobs:
   pick:
     if: >-
+      inputs.from_gate ||
       (github.event_name == 'issues' &&
        (github.event.action == 'closed' || github.event.label.name == 'plan:approved') &&
        github.event.sender.login == github.repository_owner) ||
@@ -44,6 +54,7 @@ jobs:
       issues: write
     outputs:
       issues: ${{ steps.pick.outputs.issues }}
+      queue_empty: ${{ steps.pick.outputs.queue_empty }}
     steps:
       - name: Check out pipeline scripts
         uses: actions/checkout@v6
@@ -60,9 +71,11 @@ jobs:
           GH_REPO: ${{ github.repository }}
           MAX_PARALLEL: ${{ inputs.max_parallel }}
           DISPATCH_OUTPUT: ${{ runner.temp }}/started.json
+          DISPATCH_EMPTY: ${{ runner.temp }}/empty
         run: |
           bash .pipeline/scripts/dispatch.sh pick "$MAX_PARALLEL" >> "$GITHUB_STEP_SUMMARY"
           echo "issues=$(cat "$DISPATCH_OUTPUT")" >> "$GITHUB_OUTPUT"
+          echo "queue_empty=$(cat "$DISPATCH_EMPTY")" >> "$GITHUB_OUTPUT"
 
   build:
     needs: pick

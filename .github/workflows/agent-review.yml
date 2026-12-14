@@ -1,5 +1,6 @@
 # Reviewer agent: a fresh agent reviews every pull request.
-# It can comment but cannot change code.
+# It can comment but cannot change code. It also returns a verdict
+# (pass / fix / escalate) as checked JSON, which agent-gate.yml acts on.
 name: Agent · Review
 
 on:
@@ -17,6 +18,10 @@ on:
       pipeline_ref:
         type: string
         default: main
+    outputs:
+      verdict:
+        description: 'JSON: {"verdict", "blocking_findings", "sensitive", "reason"}. Empty if the review did not run.'
+        value: ${{ jobs.review.outputs.verdict }}
 
 jobs:
   review:
@@ -34,6 +39,8 @@ jobs:
       contents: read
       pull-requests: write
       id-token: write
+    outputs:
+      verdict: ${{ steps.claude.outputs.structured_output }}
     steps:
       - name: Check out target repo
         uses: actions/checkout@v6
@@ -71,6 +78,7 @@ jobs:
             --max-turns ${{ inputs.max_turns }}
             --permission-mode default
             --allowedTools "Read,Glob,Grep,mcp__github_inline_comment__create_inline_comment,Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr comment:*),Bash(gh issue view:*)"
+            --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["pass","fix","escalate"]},"blocking_findings":{"type":"integer","minimum":0},"sensitive":{"type":"boolean"},"reason":{"type":"string"}},"required":["verdict","blocking_findings","sensitive","reason"]}'
 
       - name: Fail if the agent did not run
         # The action can skip its work and still report success (for example,

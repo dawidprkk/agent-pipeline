@@ -2,7 +2,8 @@
 # creates them only after the owner approves.
 #
 # 1. propose (AI): the owner starts the "Agents" workflow by hand
-#    (Actions tab -> Run workflow). The agent reads the spec and the repo and
+#    (Actions tab -> Run workflow), or the pipeline does it when the queue is
+#    empty (input propose). The agent reads the spec and the repo and
 #    writes a plan file. It has a read-only GitHub token and no write tools.
 # 2. post (no AI): a script checks the plan and opens a proposal issue.
 # 3. apply (no AI): the owner adds the label "plan:approved" to that issue.
@@ -37,13 +38,38 @@ on:
       pipeline_ref:
         type: string
         default: main
+      propose:
+        description: Set by the caller when the queue is empty. Proposes the next batch.
+        type: boolean
+        default: false
 
 jobs:
+  # Automatic proposals: skip if one is already waiting for the owner.
+  check:
+    if: inputs.propose
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: read
+    outputs:
+      open: ${{ steps.open.outputs.count }}
+    steps:
+      - name: Count open proposals
+        id: open
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: echo "count=$(gh issue list --label plan:proposal --state open --json number --jq length)" >> "$GITHUB_OUTPUT"
+
   propose:
+    needs: check
     if: >-
-      github.event_name == 'workflow_dispatch' &&
-      github.actor == github.repository_owner &&
-      github.triggering_actor == github.repository_owner
+      always() &&
+      ((inputs.propose && needs.check.outputs.open == '0') ||
+       (!inputs.propose &&
+        github.event_name == 'workflow_dispatch' &&
+        github.actor == github.repository_owner &&
+        github.triggering_actor == github.repository_owner))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
@@ -101,6 +127,9 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           github_token: ${{ github.token }}
+          # An automatic proposal starts from the event of a PR the builder
+          # opened, so the actor may be the Claude app. Only that bot.
+          allowed_bots: "claude,claude[bot]"
           prompt: |
             You are the ROADMAP agent in an automated pipeline.
             Repository: ${{ github.repository }}

@@ -40,6 +40,10 @@ check "extract returns the same plan" "diff <(jq -S . '$plan') <(jq -S . '$tmp/e
 printf 'no plan here\n' >"$tmp/empty.md"
 check "extract fails without a plan" "! bash '$script' extract '$tmp/empty.md' 2>/dev/null"
 
+# --- propose with an empty plan opens no issue ---
+echo '{"tasks": []}' >"$tmp/empty-plan.json"
+check "empty plan opens no proposal" "GH_REPO=o/r PATH='/nonexistent:$PATH' bash '$script' propose '$tmp/empty-plan.json' '$summary' 10 | grep -q 'nothing left to build'"
+
 # --- apply, with a fake gh ---
 mkdir -p "$tmp/bin"
 cat >"$tmp/bin/gh" <<'FAKE'

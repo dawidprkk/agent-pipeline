@@ -111,6 +111,12 @@ cmd_extract() {
 cmd_propose() {
   local plan="$1" summary="$2" max="$3"
   : "${GH_REPO:?GH_REPO must be set}"
+  if jq -e '.tasks | type == "array" and length == 0' "$plan" >/dev/null 2>&1; then
+    echo "The roadmap agent found nothing left to build. No proposal opened."
+    echo
+    cat "$summary" 2>/dev/null || true
+    return 0
+  fi
   cmd_validate "$plan" "$max"
   [[ -s "$summary" ]] || die "the summary is empty"
   local body
