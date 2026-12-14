@@ -121,6 +121,8 @@ Each reusable workflow takes inputs. Override them in the target repo's `agent.y
 | Fixer | `claude-sonnet-5-5` | 40 | yes |
 | Roadmap | `claude-opus-5-5` | 40 | no (read-only token) |
 
+The builder and fixer may run the project's build and test commands through the `project_tools` input. The default allows `uv`, `npm`, `npx`, `node` and `make`. For another stack, pass for example `project_tools: "Bash(mix:*)"`.
+
 ## Cost
 
 - GitHub Actions minutes are free for public repos.

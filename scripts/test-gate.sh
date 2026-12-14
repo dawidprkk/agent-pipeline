@@ -118,6 +118,12 @@ cb() { PATH="$tmp/bin:$PATH" FAKE_DIR="$D" GH_REPO=o/r OWNER=dawid bash "$script
 check "build with a PR is fine" "! logged 'needs-decision'"
 : >"$D/log"; echo '[{"number": 30, "body": "Closes #150", "headRefName": "agent/issue-150-x"}]' >"$D/prs.json"; cb 15
 check "build without a PR escalates the issue" "logged 'issue edit 15 --add-label needs-decision' && logged 'issue comment 15'"
+cat >"$tmp/exec.json" <<'JSON'
+[{"type": "system"}, {"type": "result", "result": "I can't finish: every write was denied.", "permission_denials": [{"tool_name": "Write"}, {"tool_name": "Edit"}]}]
+JSON
+: >"$D/log"; EXEC_FILE="$tmp/exec.json" cb 15
+check "escalation quotes the builder's last message" "logged '> I can'\''t finish: every write was denied.'"
+check "escalation points at blocked tools" "logged 'blocked 2 times by its tool permissions'"
 
 echo "gate tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
