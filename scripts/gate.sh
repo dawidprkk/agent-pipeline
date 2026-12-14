@@ -178,7 +178,7 @@ cmd_check_build() {
     say "Issue #$issue has an open PR."
     return 0
   fi
-  local work result denials
+  local work result denials line
   work=$(mktemp -d)
   result=""
   denials=0
@@ -196,7 +196,7 @@ cmd_check_build() {
     if [[ -n "$result" ]]; then
       echo "**The builder's last message:**"
       echo
-      sed 's/^/> /' <<<"$result"
+      while IFS= read -r line; do echo "> $line"; done <<<"$result"
       echo
     fi
     echo 'To retry: answer or change the issue if needed, then remove `needs-decision` and `agent:build`, and add `agent:build` again.'
