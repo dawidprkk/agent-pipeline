@@ -37,6 +37,8 @@ cmd_validate() {
          else "task \($i + 1): title must be 1-120 characters" end),
         (if ($x.body | type) == "string" and ($x.body | length) > 0 and ($x.body | length) <= 8000 then empty
          else "task \($i + 1): body must be 1-8000 characters" end),
+        (if $x.lane == null or (($x.lane | type) == "string" and ($x.lane | test("^[a-z0-9][a-z0-9-]{0,19}$"))) then empty
+         else "task \($i + 1): lane must be 1-20 chars of a-z, 0-9 and -" end),
         (if (($x.depends_on // []) | type) != "array" then "task \($i + 1): depends_on must be a list"
          else ($x.depends_on // [])[] as $d
            | if ($d | type) == "number" then
@@ -70,12 +72,12 @@ cmd_render() {
   echo
   echo '### Tasks, in build order'
   echo
-  echo '| # | Key | Title | Blocked by |'
-  echo '|---|---|---|---|'
+  echo '| # | Key | Title | Lane | Blocked by |'
+  echo '|---|---|---|---|---|'
   jq -r '
     def cell: gsub("\\|"; "\\|") | gsub("\n"; " ");
     .tasks | to_entries[]
-    | "| \(.key + 1) | `\(.value.key)` | \(.value.title | cell) | "
+    | "| \(.key + 1) | `\(.value.key)` | \(.value.title | cell) | \(.value.lane // "") | "
       + ([(.value.depends_on // [])[] | if type == "number" then "#\(.)" else "`\(.)`" end] | join(", "))
       + " |"
   ' "$plan"
@@ -84,7 +86,7 @@ cmd_render() {
   echo '### How to approve'
   echo
   echo '1. Read the tasks. To change them, edit this issue and change the JSON at the bottom. Keep its format.'
-  echo '2. Add the label `plan:approved`. A script (no AI) then creates the issues in this order, with the label `agent:queued` and "blocked by" links.'
+  echo '2. Add the label `plan:approved`. A script (no AI) then creates the issues in this order, with the label `agent:queued` and "blocked by" links. The dispatcher then starts the first ones.'
   echo '3. To reject the proposal, close this issue.'
   echo
   echo "$JSON_MARKER"
@@ -143,11 +145,12 @@ cmd_apply() {
   gh issue list --state all --limit 500 --json number,body >"$work/existing.json"
   : >"$work/keys"   # lines: "<key> <issue number>"
 
-  local count i key title deps dep num marker url
+  local count i key title lane deps dep num marker url
   count=$(jq '.tasks | length' "$work/plan.json")
   for ((i = 0; i < count; i++)); do
     key=$(jq -r ".tasks[$i].key" "$work/plan.json")
     title=$(jq -r ".tasks[$i].title" "$work/plan.json")
+    lane=$(jq -r ".tasks[$i].lane // empty" "$work/plan.json")
     marker="<!-- roadmap:$proposal:$key -->"
 
     # Turn task keys into issue numbers (earlier tasks are already created).
@@ -178,7 +181,12 @@ cmd_apply() {
         echo "_Created from roadmap #$proposal (task \`$key\`)._"
         echo "$marker"
       } >"$work/task-$i.md"
-      url=$(gh issue create --title "$title" --label agent:queued --body-file "$work/task-$i.md")
+      local labels=(--label agent:queued)
+      if [[ -n "$lane" ]]; then
+        gh label create "lane:$lane" --color ededed --description "Dispatcher runs one build per lane at a time" --force >/dev/null
+        labels+=(--label "lane:$lane")
+      fi
+      url=$(gh issue create --title "$title" "${labels[@]}" --body-file "$work/task-$i.md")
       num="${url##*/}"
       echo "Task $key -> issue #$num"
     fi
@@ -197,7 +205,7 @@ cmd_apply() {
     echo
     while read -r key num; do echo "- #$num (\`$key\`)"; done <"$work/keys"
     echo
-    echo 'They have the label `agent:queued`. Add `agent:build` to an issue to start the builder.'
+    echo 'They have the label `agent:queued`. The dispatcher starts them in order when their blockers are closed.'
   } >"$work/comment.md"
   gh issue comment "$proposal" --body-file "$work/comment.md"
   gh issue edit "$proposal" --add-label plan:applied

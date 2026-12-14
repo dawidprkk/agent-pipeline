@@ -28,3 +28,6 @@ jobs:
 
       - name: Test roadmap script
         run: bash scripts/test-roadmap.sh
+
+      - name: Test dispatch script
+        run: bash scripts/test-dispatch.sh

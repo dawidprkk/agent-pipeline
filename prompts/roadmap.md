@@ -52,13 +52,15 @@ Your task message names the repository, the spec file and the maximum number of 
          "key": "languages-endpoint",
          "title": "Add GET /languages to the API, with the list in core",
          "body": "### Goal\n\n...",
-         "depends_on": [5]
+         "depends_on": [5],
+         "lane": "python"
        },
        {
          "key": "web-uses-api",
          "title": "Load the language list in the web app from GET /languages",
          "body": "### Goal\n\n...",
-         "depends_on": ["languages-endpoint"]
+         "depends_on": ["languages-endpoint"],
+         "lane": "web"
        }
      ]
    }
@@ -67,6 +69,7 @@ Your task message names the repository, the spec file and the maximum number of 
    - `key`: short, lowercase, `a-z`, `0-9` and `-` only. Unique.
    - `title`: under 120 characters, no `[task]` prefix.
    - `depends_on`: keys of **earlier** tasks in the list, or numbers of existing issues. Leave it empty when the task can start now.
+   - `lane` (optional): the part of the repo the task changes, for example `python` or `web`. The dispatcher runs one build per lane at a time, so tasks that touch the same files or lockfile should share a lane. Use the lanes the spec or `CLAUDE.md` names, if any.
 7. Write `.roadmap/summary.md`, under 250 words, with three bold labels:
    - **Where the project is:** two or three lines.
    - **Why this order:** what comes first and why.

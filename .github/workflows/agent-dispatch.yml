@@ -1,0 +1,87 @@
+# Dispatcher: starts the builder on the next queued issues. No AI decides
+# what runs; a script does (scripts/dispatch.sh).
+#
+# It wakes up when:
+#   - the owner closes an issue (usually by merging a PR that says "Closes #N"),
+#   - the owner approves a roadmap (after its issues are created),
+#   - the owner runs the "Agents" workflow by hand with job = dispatch.
+#
+# It starts an issue only when its "blocked by" issues are closed, its lane is
+# free, and fewer than max_parallel builds are running. Each started issue
+# runs the normal builder in this same workflow run.
+name: Agent · Dispatch
+
+on:
+  workflow_call:
+    inputs:
+      max_parallel:
+        description: Most builds in progress at once (issues labelled agent:build)
+        type: number
+        default: 2
+      pipeline_repo:
+        type: string
+        default: dawidprkk/agent-pipeline
+      pipeline_ref:
+        type: string
+        default: main
+
+jobs:
+  pick:
+    if: >-
+      (github.event_name == 'issues' &&
+       (github.event.action == 'closed' || github.event.label.name == 'plan:approved') &&
+       github.event.sender.login == github.repository_owner) ||
+      (github.event_name == 'workflow_dispatch' &&
+       github.actor == github.repository_owner &&
+       github.triggering_actor == github.repository_owner)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # One dispatcher at a time, so two runs can't start the same issue.
+    concurrency:
+      group: agent-dispatch-${{ github.repository }}
+      cancel-in-progress: false
+    permissions:
+      issues: write
+    outputs:
+      issues: ${{ steps.pick.outputs.issues }}
+    steps:
+      - name: Check out pipeline scripts
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ inputs.pipeline_repo }}
+          ref: ${{ inputs.pipeline_ref }}
+          path: .pipeline
+          persist-credentials: false
+
+      - name: Pick issues to build
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MAX_PARALLEL: ${{ inputs.max_parallel }}
+          DISPATCH_OUTPUT: ${{ runner.temp }}/started.json
+        run: |
+          bash .pipeline/scripts/dispatch.sh pick "$MAX_PARALLEL" >> "$GITHUB_STEP_SUMMARY"
+          echo "issues=$(cat "$DISPATCH_OUTPUT")" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: pick
+    if: needs.pick.outputs.issues != '[]' && needs.pick.outputs.issues != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        issue: ${{ fromJSON(needs.pick.outputs.issues) }}
+    # A `uses:` line can't contain expressions, so this always calls the
+    # builder from main. Fork the repo and change it to pin another ref.
+    uses: dawidprkk/agent-pipeline/.github/workflows/agent-build.yml@main
+    with:
+      issue_number: ${{ matrix.issue }}
+      pipeline_repo: ${{ inputs.pipeline_repo }}
+      pipeline_ref: ${{ inputs.pipeline_ref }}
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+    secrets: inherit
