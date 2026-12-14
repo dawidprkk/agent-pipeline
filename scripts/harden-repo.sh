@@ -14,7 +14,7 @@ shift
 owner="${repo%%/*}"
 checks=()
 # claude-code-action uses oven-sh/setup-bun inside, so it must be allowed too.
-allow=("anthropics/claude-code-action@*" "oven-sh/setup-bun@*" "${owner}/agent-pipeline/*")
+allow=("anthropics/claude-code-action@*" "oven-sh/setup-bun@*" "astral-sh/setup-uv@*" "${owner}/agent-pipeline/*")
 
 while [[ $# -gt 0 ]]; do
   case "$1" in

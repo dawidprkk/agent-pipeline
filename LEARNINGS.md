@@ -18,7 +18,7 @@ What worked, what failed, and what changed because of it. Add an entry each time
 **What happened:** The dispatcher started the builder on language-tutor#16. It ran 9 turns, created a branch, and stopped: "every write to the repo was denied". The new no-PR check then asked the owner for a "decision", with a message that didn't say what was wrong.
 **Why:** A dispatched build runs without `track_progress`. In that mode claude-code-action adds no tools of its own, so only the `--allowedTools` list counts, and it had no `Write`/`Edit` and no test commands. Label-started builds hid this, because track-progress mode adds the editing tools. The new automatic fixer mode had the same gap.
 **Change:** Builder and fixer list `Read,Write,Edit,MultiEdit,Glob,Grep,LS` explicitly, plus a `project_tools` input (default: `uv`, `npm`, `npx`, `node`, `make`). The no-PR escalation now quotes the builder's last message and says when tools were blocked, because that points at the pipeline, not the issue.
-**Result:** (to confirm on the retry of #16)
+**Result:** On the retry the builder wrote the code, then stopped again: `uv` is not installed on GitHub's runners, so it could not run the checks. The new escalation comment showed that reason directly. Fix: the builder and fixer install uv when the repo has a `uv.lock`. Also added a `/retry` comment command, because answering an escalation took four label changes.
 
 ### 2026-12-14: The fixer pushed with the workflow token, so CI waited for approval and the review failed
 **What happened:** On language-tutor#14 the fixer pushed a fix. CI waited for the owner to click "approve and run", and the reviewer failed with "Workflow initiated by non-human actor: github-actions".

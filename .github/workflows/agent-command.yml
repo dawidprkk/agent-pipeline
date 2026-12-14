@@ -1,0 +1,71 @@
+# Owner commands in comments. No AI runs here.
+#
+#   /retry   on an issue labelled needs-decision: put it back in the queue and
+#            run the dispatcher. Text below /retry is the owner's answer; the
+#            builder reads the owner's comments, so it sees it.
+name: Agent · Command
+
+on:
+  workflow_call:
+    inputs:
+      max_parallel:
+        description: Passed to the dispatcher
+        type: number
+        default: 2
+      pipeline_repo:
+        type: string
+        default: dawidprkk/agent-pipeline
+      pipeline_ref:
+        type: string
+        default: main
+
+jobs:
+  retry:
+    if: >-
+      github.event_name == 'issue_comment' &&
+      !github.event.issue.pull_request &&
+      github.event.comment.user.login == github.repository_owner &&
+      startsWith(github.event.comment.body, '/retry')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    outputs:
+      action: ${{ steps.retry.outputs.action }}
+    steps:
+      - name: Check out pipeline scripts
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ inputs.pipeline_repo }}
+          ref: ${{ inputs.pipeline_ref }}
+          path: .pipeline
+          persist-credentials: false
+
+      - name: Put the issue back in the queue
+        id: retry
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GATE_OUTPUT: ${{ runner.temp }}/action
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          bash .pipeline/scripts/gate.sh retry "$ISSUE" >> "$GITHUB_STEP_SUMMARY"
+          echo "action=$(cat "$GATE_OUTPUT")" >> "$GITHUB_OUTPUT"
+
+  # Labels set with the workflow token start no runs, so start the dispatcher here.
+  dispatch:
+    needs: retry
+    if: needs.retry.outputs.action == 'retry'
+    uses: dawidprkk/agent-pipeline/.github/workflows/agent-dispatch.yml@main
+    with:
+      from_gate: true
+      max_parallel: ${{ inputs.max_parallel }}
+      pipeline_repo: ${{ inputs.pipeline_repo }}
+      pipeline_ref: ${{ inputs.pipeline_ref }}
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
+    secrets: inherit

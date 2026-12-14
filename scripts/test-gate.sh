@@ -27,6 +27,7 @@ case "$1 $2" in
   "api repos/o/r/pulls/7/files") cat "$FAKE_DIR/files.json" ;;
   "pr checks") cat "$FAKE_DIR/checks.json" ;;
   "pr list") cat "$FAKE_DIR/prs.json" ;;
+  "issue view") cat "$FAKE_DIR/issue.json" ;;
   *) : ;;
 esac
 FAKE
@@ -124,6 +125,20 @@ JSON
 : >"$D/log"; EXEC_FILE="$tmp/exec.json" cb 15
 check "escalation quotes the builder's last message" "logged '> I can'\''t finish: every write was denied.'"
 check "escalation points at blocked tools" "logged 'blocked 2 times by its tool permissions'"
+
+check "escalation explains /retry" "logged 'comment \`/retry\`'"
+
+# retry
+retry() { PATH="$tmp/bin:$PATH" FAKE_DIR="$D" GH_REPO=o/r GATE_OUTPUT="$tmp/action" bash "$script" retry 16 >"$tmp/report" 2>&1; }
+echo '{"state": "OPEN", "labels": [{"name": "agent:build"}, {"name": "needs-decision"}]}' >"$D/issue.json"
+: >"$D/log"; retry
+check "retry puts the issue back in the queue" "[ \$(action) = retry ] && logged 'issue edit 16 --remove-label needs-decision --remove-label agent:build --add-label agent:queued'"
+echo '{"state": "OPEN", "labels": [{"name": "agent:build"}]}' >"$D/issue.json"
+: >"$D/log"; retry
+check "retry without needs-decision does nothing" "[ \$(action) = none ] && ! logged 'issue edit'"
+echo '{"state": "CLOSED", "labels": [{"name": "needs-decision"}]}' >"$D/issue.json"
+: >"$D/log"; retry
+check "retry on a closed issue does nothing" "[ \$(action) = none ]"
 
 echo "gate tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
