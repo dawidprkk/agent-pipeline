@@ -14,6 +14,12 @@ What worked, what failed, and what changed because of it. Add an entry each time
 
 ## Entries
 
+### 2026-12-14: The fixer pushed with the workflow token, so CI waited for approval and the review failed
+**What happened:** On language-tutor#14 the fixer pushed a fix. CI waited for the owner to click "approve and run", and the reviewer failed with "Workflow initiated by non-human actor: github-actions".
+**Why:** The commit's author was `claude[bot]`, but the *push* was made with the workflow's `GITHUB_TOKEN`, so GitHub saw `github-actions[bot]` as the actor. `actions/checkout` v6 stores its token in a separate file linked through an `includeIf` entry. claude-code-action removes the token only from `include.path` entries, so it missed it (its log said "No existing authentication headers to remove"). Git then sent the leftover workflow token instead of the Claude app token. The builder hid the problem: its first push goes to a new branch, and the PR itself is opened with the app token.
+**Change:** `persist-credentials: false` on every target-repo checkout. Now the only credential git has is the one the action sets: the Claude app token. Not done: allowing `github-actions` in `allowed_bots`, or turning off "approve and run". Both would hide the problem and widen access.
+**Result:** (to confirm on the next fixer push)
+
 ### 2026-12-13: Review results disappeared behind a placeholder comment
 **What happened:** After switching the reviewer to one "sticky" comment, re-reviews showed only "I'll analyze this and get back to you." The run log had the real verdict (✅, 0 findings). The PR didn't show it.
 **Why:** With `track_progress` and `use_sticky_comment`, the action reset its comment to a placeholder at the start of each run and did not write the final reply back. The reviewer had been told to rely on that comment.
@@ -24,7 +30,7 @@ What worked, what failed, and what changed because of it. Add an entry each time
 **What happened:** The fixer pushed a commit to language-tutor#3. The CI and reviewer runs for it stopped with `action_required`.
 **Why:** claude-code-action's default `bot_id` is `41898282`. Its code calls that "Claude's bot ID", but it belongs to `github-actions[bot]`. So commits were attributed to `github-actions[bot]`, and our "require approval for outside contributors" setting held the runs.
 **Change:** Set `bot_id: "209825114"` (the real `claude[bot]` account) and `bot_name: "claude[bot]"` in the builder and fixer.
-**Result:** Confirmed on language-tutor#9: the commit's author is `claude[bot]`, and CI ran without an "approve and run" step.
+**Result:** Only half fixed. The commit *author* became `claude[bot]`, but the *push* still used the wrong token. See the 2026-12-14 entry.
 
 ### 2026-12-12: The reviewer refused to review the builder's PR
 **What happened:** The builder opened language-tutor#3. The reviewer failed with "Workflow initiated by non-human actor: claude (type: Bot)".
