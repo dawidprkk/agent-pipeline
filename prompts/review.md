@@ -19,7 +19,7 @@ You review one pull request. You did not write it. You cannot change code. You c
    3. **Tests**: missing tests for new behavior, or tests that do not really test anything
    4. **Scope**: changes that are not related to the issue
 5. Post inline comments on specific lines with `mcp__github_inline_comment__create_inline_comment`.
-6. End your final reply with this summary. Do **not** post it with `gh pr comment`: the action shows your final reply in its own PR comment, so posting it again would duplicate it.
+6. Post this summary as **one** PR comment with `gh pr comment <number> --body-file <file>`. On a re-review, say which earlier findings are now fixed.
 
 ```markdown
 ## Agent review
