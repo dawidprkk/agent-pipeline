@@ -1,0 +1,202 @@
+# Roadmap planner: reads the product spec, proposes the next issues, and
+# creates them only after the owner approves.
+#
+# 1. propose (AI): the owner starts the "Agents" workflow by hand
+#    (Actions tab -> Run workflow). The agent reads the spec and the repo and
+#    writes a plan file. It has a read-only GitHub token and no write tools.
+# 2. post (no AI): a script checks the plan and opens a proposal issue.
+# 3. apply (no AI): the owner adds the label "plan:approved" to that issue.
+#    A script creates the issues in order, labelled "agent:queued", with
+#    "blocked by" links.
+name: Agent · Roadmap
+
+on:
+  workflow_call:
+    inputs:
+      model:
+        type: string
+        default: claude-opus-5-5
+      max_turns:
+        type: number
+        default: 40
+      max_tasks:
+        description: Most issues one proposal may create (hard limit, checked by the script)
+        type: number
+        default: 10
+      spec_repo:
+        description: Private repo that holds the spec (owner/name). Empty = the spec is in this repo.
+        type: string
+        default: ""
+      spec_path:
+        description: Path of the spec file, inside spec_repo or this repo
+        type: string
+        default: SPEC.md
+      pipeline_repo:
+        type: string
+        default: dawidprkk/agent-pipeline
+      pipeline_ref:
+        type: string
+        default: main
+
+jobs:
+  propose:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: agent-roadmap-${{ github.repository }}
+      cancel-in-progress: false
+    # Read-only on purpose. The agent gets this token instead of the Claude
+    # app's token, so it cannot write to GitHub even if its rules fail.
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - name: Check out target repo
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Check out pipeline prompts
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ inputs.pipeline_repo }}
+          ref: ${{ inputs.pipeline_ref }}
+          path: .pipeline
+
+      - name: Check out private spec
+        if: inputs.spec_repo != ''
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ inputs.spec_repo }}
+          # A read-only deploy key on the spec repo. Not kept after this step.
+          ssh-key: ${{ secrets.SPEC_DEPLOY_KEY }}
+          persist-credentials: false
+          path: .spec
+
+      - name: Find the spec
+        id: spec
+        env:
+          SPEC_REPO: ${{ inputs.spec_repo }}
+          SPEC_PATH: ${{ inputs.spec_path }}
+        run: |
+          if [[ -n "$SPEC_REPO" ]]; then file=".spec/$SPEC_PATH"; else file="$SPEC_PATH"; fi
+          if [[ ! -f "$file" ]]; then
+            echo "::error::Spec file not found: $file"
+            exit 1
+          fi
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          mkdir -p .roadmap
+          printf '.pipeline/\n.spec/\n.roadmap/\n' >> .git/info/exclude
+
+      - name: Run roadmap agent
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ github.token }}
+          prompt: |
+            You are the ROADMAP agent in an automated pipeline.
+            Repository: ${{ github.repository }}
+            Spec file: ${{ steps.spec.outputs.file }}
+            Maximum number of tasks: ${{ inputs.max_tasks }}
+
+            Read .pipeline/prompts/roadmap.md first and follow it exactly.
+          # Strict mode: only the tools listed here are allowed.
+          claude_args: |
+            --model ${{ inputs.model }}
+            --max-turns ${{ inputs.max_turns }}
+            --permission-mode default
+            --allowedTools "Read,Glob,Grep,Write,Bash(gh issue list:*),Bash(gh issue view:*),Bash(gh pr list:*)"
+
+      - name: Fail if the agent did not run
+        if: always() && steps.claude.outputs.execution_file == ''
+        run: |
+          echo "::error::The agent did not run. Check the 'Run roadmap agent' step log."
+          exit 1
+
+      - name: Write run summary
+        if: always() && steps.claude.outputs.execution_file != ''
+        run: bash .pipeline/scripts/run-summary.sh "${{ steps.claude.outputs.execution_file }}" roadmap >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload run log
+        if: always() && steps.claude.outputs.execution_file != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: agent-roadmap-log-${{ github.run_attempt }}
+          path: ${{ steps.claude.outputs.execution_file }}
+          retention-days: 30
+
+      - name: Upload proposal
+        uses: actions/upload-artifact@v4
+        with:
+          name: roadmap-proposal
+          path: |
+            .roadmap/plan.json
+            .roadmap/summary.md
+          if-no-files-found: error
+          retention-days: 7
+
+  post:
+    needs: propose
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      # A fresh copy of the scripts: the agent never had access to this runner.
+      - name: Check out pipeline scripts
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ inputs.pipeline_repo }}
+          ref: ${{ inputs.pipeline_ref }}
+          path: .pipeline
+
+      - name: Download proposal
+        uses: actions/download-artifact@v4
+        with:
+          name: roadmap-proposal
+          path: proposal
+
+      - name: Validate plan and open the proposal issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MAX_TASKS: ${{ inputs.max_tasks }}
+        run: bash .pipeline/scripts/roadmap.sh propose proposal/plan.json proposal/summary.md "$MAX_TASKS" >> "$GITHUB_STEP_SUMMARY"
+
+  apply:
+    if: >-
+      github.event_name == 'issues' &&
+      github.event.label.name == 'plan:approved' &&
+      github.event.sender.login == github.repository_owner &&
+      contains(github.event.issue.labels.*.name, 'plan:proposal') &&
+      (github.event.issue.user.login == 'github-actions[bot]' ||
+       github.event.issue.user.login == github.repository_owner)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: agent-roadmap-apply-${{ github.repository }}-${{ github.event.issue.number }}
+      cancel-in-progress: false
+    permissions:
+      issues: write
+    steps:
+      - name: Check out pipeline scripts
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ inputs.pipeline_repo }}
+          ref: ${{ inputs.pipeline_ref }}
+          path: .pipeline
+
+      - name: Create the issues
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          MAX_TASKS: ${{ inputs.max_tasks }}
+          PROPOSAL: ${{ github.event.issue.number }}
+        run: bash .pipeline/scripts/roadmap.sh apply "$PROPOSAL" "$MAX_TASKS"
