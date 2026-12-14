@@ -14,6 +14,12 @@ What worked, what failed, and what changed because of it. Add an entry each time
 
 ## Entries
 
+### 2026-12-14: A manual roadmap run wrote a proposal but never posted it
+**What happened:** A manual roadmap run on language-tutor finished green. The `propose` job wrote a plan (in the run's `roadmap-proposal` artifact), but `post` was skipped, so no proposal issue appeared.
+**Why:** #11 added a `check` job that runs only for automatic proposals. `propose` had `always()` and ran anyway. `post` had no `if:`, so it got the implicit `success()`, which is false when any job upstream was skipped, not only its direct `needs`.
+**Change:** `post` now has `if: always() && needs.propose.result == 'success'`.
+**Result:** <fill in after the next manual run>. Lesson: when a job in a chain can be skipped, every job after it needs `always()` plus an explicit result check.
+
 ### 2026-12-14: The first dispatched build could not write a single file
 **What happened:** The dispatcher started the builder on language-tutor#16. It ran 9 turns, created a branch, and stopped: "every write to the repo was denied". The new no-PR check then asked the owner for a "decision", with a message that didn't say what was wrong.
 **Why:** A dispatched build runs without `track_progress`. In that mode claude-code-action adds no tools of its own, so only the `--allowedTools` list counts, and it had no `Write`/`Edit` and no test commands. Label-started builds hid this, because track-progress mode adds the editing tools. The new automatic fixer mode had the same gap.
