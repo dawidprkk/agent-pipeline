@@ -14,6 +14,12 @@ What worked, what failed, and what changed because of it. Add an entry each time
 
 ## Entries
 
+### 2026-12-14: GitHub dropped the reviewer's verdict as a possible secret
+**What happened:** On language-tutor#54 the reviewer posted ✅ and returned `{"verdict":"pass", ...}`, but the gate said "the reviewer gave no valid verdict" and asked the owner.
+**Why:** The review job log said "Skip output 'verdict' since it may contain secret". GitHub drops a job output when it matches a masked value, so the gate got an empty string. It depends on the wording of the reason ("…adds Bearer access-token handling."); other verdicts in the same hour passed through.
+**Change:** When the `verdict` input is empty, the gate downloads the reviewer's log artifact from the same run (`agent-review-<pr>-<run_id>-<attempt>`) and reads `structured_output` from its `result` message. The text is the same one the reviewer already posts as a PR comment, so nothing new is exposed.
+**Result:** <fill in after the next empty-verdict case>. Lesson: don't pass free text between jobs as outputs; GitHub may silently drop it.
+
 ### 2026-12-14: Two roadmap proposals were posted at the same time
 **What happened:** language-tutor got two near-identical proposals, #37 and #38, two minutes apart.
 **Why:** The owner started a manual roadmap run and, in the same second, closed the old proposal #35. Closing an issue runs the dispatcher; the queue was empty, so it started an automatic proposal. Its `check` job counted open proposals at the start: zero, because #35 was just closed and #37 did not exist yet. Then the agent ran for about three minutes and posted #38 after #37.
