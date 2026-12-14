@@ -75,7 +75,7 @@ check "links task 3 to task 1 and 2" "grep -q 'issues/103/dependencies/blocked_b
 check "marks the proposal applied and closes it" "grep -q 'issue edit 50 --add-label plan:applied' '$tmp/log' && grep -q 'issue close 50' '$tmp/log'"
 
 # Re-run after a crash: issue for task 1 already exists, so only 2 new ones.
-echo '[{"number": 101, "body": "x\n<!-- roadmap:50:lemma-table -->"}]' >"$tmp/existing.json"
+printf '%s\n' '[{"number": 101, "body": "x\n<!-- roadmap:50:lemma-table -->"}]' >"$tmp/existing.json"
 check "re-run succeeds" "run_apply"
 check "re-run skips the existing issue" "[ \$(grep -c '^gh issue create' '$tmp/log') -eq 2 ]"
 

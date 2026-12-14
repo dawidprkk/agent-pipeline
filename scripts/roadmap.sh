@@ -16,6 +16,8 @@
 #
 # propose and apply need GH_REPO (owner/repo) and GH_TOKEN in the environment.
 set -euo pipefail
+# Backticks in single quotes below are Markdown, not shell.
+# shellcheck disable=SC2016
 
 JSON_MARKER='<!-- roadmap-json -->'
 
