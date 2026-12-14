@@ -179,6 +179,10 @@ jobs:
     if: always() && needs.propose.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # One post at a time, so "is a proposal open?" and "open one" can't interleave.
+    concurrency:
+      group: agent-roadmap-post-${{ github.repository }}
+      cancel-in-progress: false
     permissions:
       issues: write
     steps:
@@ -201,6 +205,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           MAX_TASKS: ${{ inputs.max_tasks }}
+          # Automatic runs skip posting when a proposal is already open (a manual
+          # run may have posted one while the agent worked). Manual runs always post.
+          SKIP_IF_OPEN: ${{ inputs.propose }}
         run: bash .pipeline/scripts/roadmap.sh propose proposal/plan.json proposal/summary.md "$MAX_TASKS" >> "$GITHUB_STEP_SUMMARY"
 
   apply:

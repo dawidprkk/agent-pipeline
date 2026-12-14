@@ -69,6 +69,19 @@ run_apply() {
     bash "$script" apply 50 15 >"$tmp/out" 2>&1
 }
 
+# --- propose with SKIP_IF_OPEN (automatic runs) ---
+run_propose() {
+  : >"$tmp/log"
+  PATH="$tmp/bin:$PATH" GH_REPO=o/r FAKE_GH_LOG="$tmp/log" FAKE_EXISTING_JSON="$tmp/open.json" \
+    FAKE_COUNTER="$tmp/counter" SKIP_IF_OPEN="$1" bash "$script" propose "$plan" "$summary" 15 >"$tmp/out" 2>&1
+}
+echo 0 >"$tmp/counter"
+echo '[{"number": 37}]' >"$tmp/open.json"
+check "automatic proposal is skipped when one is open" "run_propose true && ! grep -q '^gh issue create' '$tmp/log' && grep -q 'already open (#37)' '$tmp/out'"
+check "manual proposal posts even when one is open" "run_propose false && grep -q '^gh issue create' '$tmp/log'"
+echo '[]' >"$tmp/open.json"
+check "automatic proposal posts when none is open" "run_propose true && grep -q '^gh issue create' '$tmp/log'"
+
 jq -n --rawfile b "$tmp/body.md" '{body: $b, state: "OPEN", labels: [{name: "plan:proposal"}, {name: "plan:approved"}]}' >"$tmp/issue.json"
 echo '[]' >"$tmp/existing.json"
 echo 100 >"$tmp/counter"
