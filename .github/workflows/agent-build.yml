@@ -60,6 +60,11 @@ jobs:
       - name: Check out target repo
         uses: actions/checkout@v6
         with:
+          # Always start from the default branch. A dispatched build can run in
+          # a pull_request event (the gate merges a PR, then dispatches), where
+          # checkout's default is that PR's test-merge ref. Branching from it
+          # gave a PR that conflicted with the squashed commit on main.
+          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
           # Don't leave the workflow token in git config. claude-code-action
           # can't remove it on checkout v6 (it misses the includeIf file), so

@@ -14,6 +14,12 @@ What worked, what failed, and what changed because of it. Add an entry each time
 
 ## Entries
 
+### 2026-12-14: A dispatched build branched from a PR's merge ref, and its PR got no checks
+**What happened:** language-tutor#62 (issue #59) sat for 20 minutes with no CI, no review and no gate. The PR had a merge conflict with `main`, and GitHub does not run `pull_request` workflows for a conflicting PR.
+**Why:** The gate auto-merged #61 and then dispatched the next build in the same run, whose event was `pull_request`. There, `actions/checkout` with no `ref` checks out `refs/pull/61/merge`, a test-merge commit. The builder branched from it. After #61 was squash-merged, `main` had a different commit with the same change, so the new branch conflicted with it.
+**Change:** The builder's checkout sets `ref: ${{ github.event.repository.default_branch }}`. #62 was fixed by cherry-picking the builder's commit onto `main`.
+**Result:** <fill in after the next build dispatched by the gate>. Lesson: in reusable workflows, never rely on checkout's default ref; the calling event decides it.
+
 ### 2026-12-14: GitHub dropped the reviewer's verdict as a possible secret
 **What happened:** On language-tutor#54 the reviewer posted ✅ and returned `{"verdict":"pass", ...}`, but the gate said "the reviewer gave no valid verdict" and asked the owner.
 **Why:** The review job log said "Skip output 'verdict' since it may contain secret". GitHub drops a job output when it matches a masked value, so the gate got an empty string. It depends on the wording of the reason ("…adds Bearer access-token handling."); other verdicts in the same hour passed through.
