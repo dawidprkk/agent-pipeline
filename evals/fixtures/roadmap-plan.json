@@ -1,0 +1,22 @@
+{
+  "tasks": [
+    {
+      "key": "lemma-table",
+      "title": "Add a lemmas table to the schema",
+      "body": "### Goal\n\nStore lemmas.\n\n### Acceptance criteria\n\n- [ ] Migration adds `lemmas`\n\n```sql\nselect 1;\n```",
+      "depends_on": [7]
+    },
+    {
+      "key": "exposures",
+      "title": "Track exposures | per lemma",
+      "body": "### Goal\n\nCount exposures.",
+      "depends_on": ["lemma-table"]
+    },
+    {
+      "key": "insights-api",
+      "title": "GET /insights",
+      "body": "### Goal\n\nShow counts.",
+      "depends_on": ["lemma-table", "exposures"]
+    }
+  ]
+}

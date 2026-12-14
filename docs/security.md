@@ -12,6 +12,7 @@ Agents read text that other people can write: issues, comments, PR bodies, code.
 | Tool limits | Planner and reviewer run in strict mode (`--permission-mode default`) with a read-only tool list | `claude_args` |
 | Turn and time limits | `--max-turns` and `timeout-minutes` cap a runaway loop | each workflow |
 | GitHub permissions | Each job asks only for the permissions it needs | `permissions:` |
+| Roadmap separation | The roadmap agent gets the read-only workflow token, not the Claude app token. Issues are created by a script in a separate job, only after the owner adds `plan:approved` | `agent-roadmap.yml` |
 | Branch protection | `main` needs a PR, green CI and your approval | target repo settings |
 | Forks | The reviewer skips fork PRs. GitHub hides secrets from them anyway | `agent-review.yml` |
 
@@ -60,6 +61,7 @@ Do these once in every repo that holds the `CLAUDE_CODE_OAUTH_TOKEN` secret.
 
 - The builder and fixer run in the action's default auto mode, so their `--allowedTools` list is not strict. They need to run each project's build and test commands, and those differ per project. Branch protection and human review are the real guard here.
 - A malicious dependency or test script in the target repo runs with the builder's token. Only connect repos you trust.
+- The builder and planner also accept issues written by `github-actions[bot]`, because the roadmap script creates issues with the workflow token. Only workflows in your own repo can act as that account. So never add a workflow that creates issues from outside input (for example, from a form or a webhook): it would open a path to the builder.
 
 ## Before making the repo public
 

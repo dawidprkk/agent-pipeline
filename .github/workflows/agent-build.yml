@@ -24,12 +24,14 @@ on:
 jobs:
   build:
     # Hard gate, checked by GitHub before any runner starts:
-    # only the owner can trigger, and only on issues the owner wrote.
+    # only the owner can trigger, and only on issues the owner wrote or the
+    # roadmap script created (github-actions[bot], from a plan the owner approved).
     if: >-
       github.event_name == 'issues' &&
       github.event.label.name == 'agent:build' &&
       github.event.sender.login == github.repository_owner &&
-      github.event.issue.user.login == github.repository_owner
+      (github.event.issue.user.login == github.repository_owner ||
+       github.event.issue.user.login == 'github-actions[bot]')
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.timeout_minutes }}
     concurrency:
