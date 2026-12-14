@@ -5,15 +5,17 @@
 #           agent:build -> builder opens a PR
 # PRs:      reviewer runs on every PR
 # Comments: "@claude <request>" on a PR -> fixer pushes changes
-# Roadmap:  Actions tab -> Agents -> Run workflow -> roadmap agent proposes
-#           issues from the spec; label the proposal plan:approved to create them
+# Roadmap:  Actions tab -> Agents -> Run workflow (job: roadmap) -> roadmap agent
+#           proposes issues from the spec; label the proposal plan:approved to create them
+# Dispatch: starts queued issues when their blockers are closed. Runs after a
+#           roadmap is approved, when you close an issue, or by hand (job: dispatch)
 #
 # Tip: once the pipeline is stable, pin @main to a tag such as @v1.
 name: Agents
 
 on:
   issues:
-    types: [labeled]
+    types: [labeled, closed]
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]
   issue_comment:
@@ -21,11 +23,17 @@ on:
   pull_request_review_comment:
     types: [created]
   workflow_dispatch:
+    inputs:
+      job:
+        description: What to run
+        type: choice
+        options: [roadmap, dispatch]
+        default: roadmap
 
 jobs:
   roadmap:
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_dispatch' && inputs.job == 'roadmap') ||
       (github.event_name == 'issues' && github.event.label.name == 'plan:approved')
     uses: dawidprkk/agent-pipeline/.github/workflows/agent-roadmap.yml@main
     # with:
@@ -36,6 +44,25 @@ jobs:
       contents: read
       issues: write
       pull-requests: read
+    secrets: inherit
+
+  dispatch:
+    # Runs after the roadmap job, so a newly approved roadmap's issues exist.
+    needs: roadmap
+    if: >-
+      !cancelled() && needs.roadmap.result != 'failure' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.job == 'dispatch') ||
+       (github.event_name == 'issues' &&
+        (github.event.action == 'closed' || github.event.label.name == 'plan:approved')))
+    uses: dawidprkk/agent-pipeline/.github/workflows/agent-dispatch.yml@main
+    # with:
+    #   max_parallel: 2
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
     secrets: inherit
 
   plan:

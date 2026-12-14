@@ -13,6 +13,7 @@ Agents read text that other people can write: issues, comments, PR bodies, code.
 | Turn and time limits | `--max-turns` and `timeout-minutes` cap a runaway loop | each workflow |
 | GitHub permissions | Each job asks only for the permissions it needs | `permissions:` |
 | Roadmap separation | The roadmap agent gets the read-only workflow token, not the Claude app token. Issues are created by a script in a separate job, only after the owner adds `plan:approved` | `agent-roadmap.yml` |
+| Dispatcher | Only wakes up for the owner's actions (closing an issue, approving a roadmap, a manual run). Starts only issues already in the approved queue, at most `max_parallel` at once | `agent-dispatch.yml` |
 | Branch protection | `main` needs a PR, green CI and your approval | target repo settings |
 | Forks | The reviewer skips fork PRs. GitHub hides secrets from them anyway | `agent-review.yml` |
 

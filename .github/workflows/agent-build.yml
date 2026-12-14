@@ -1,5 +1,6 @@
 # Builder agent: turns an issue into a pull request.
-# Trigger: the repo owner adds the label "agent:build" to an issue.
+# Trigger: the repo owner adds the label "agent:build" to an issue, or the
+# dispatcher (agent-dispatch.yml) calls this workflow with an issue_number.
 name: Agent · Build
 
 on:
@@ -20,22 +21,28 @@ on:
       pipeline_ref:
         type: string
         default: main
+      issue_number:
+        description: Set by the dispatcher. 0 = use the issue from the label event.
+        type: number
+        default: 0
 
 jobs:
   build:
     # Hard gate, checked by GitHub before any runner starts:
     # only the owner can trigger, and only on issues the owner wrote or the
     # roadmap script created (github-actions[bot], from a plan the owner approved).
+    # The dispatcher path has its own owner gate in agent-dispatch.yml.
     if: >-
-      github.event_name == 'issues' &&
-      github.event.label.name == 'agent:build' &&
-      github.event.sender.login == github.repository_owner &&
-      (github.event.issue.user.login == github.repository_owner ||
-       github.event.issue.user.login == 'github-actions[bot]')
+      inputs.issue_number > 0 ||
+      (github.event_name == 'issues' &&
+       github.event.label.name == 'agent:build' &&
+       github.event.sender.login == github.repository_owner &&
+       (github.event.issue.user.login == github.repository_owner ||
+        github.event.issue.user.login == 'github-actions[bot]'))
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.timeout_minutes }}
     concurrency:
-      group: agent-build-${{ github.repository }}-${{ github.event.issue.number }}
+      group: agent-build-${{ github.repository }}-${{ inputs.issue_number || github.event.issue.number }}
       cancel-in-progress: false
     permissions:
       contents: write
@@ -69,7 +76,9 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          track_progress: true
+          # Progress comments only work on the issue that fired the event.
+          # A dispatched build runs on another event, so it goes without.
+          track_progress: ${{ inputs.issue_number == 0 }}
           # The action only reacts to the label named here (default: "claude").
           label_trigger: agent:build
           # Commit as the Claude app's real account. The action's default bot_id
@@ -82,7 +91,7 @@ jobs:
           prompt: |
             You are the BUILDER agent in an automated pipeline.
             Repository: ${{ github.repository }}
-            Issue number: ${{ github.event.issue.number }}
+            Issue number: ${{ inputs.issue_number || github.event.issue.number }}
             Repository owner: ${{ github.repository_owner }}
 
             Read .pipeline/prompts/build.md first and follow it exactly.
@@ -107,6 +116,6 @@ jobs:
         if: always() && steps.claude.outputs.execution_file != ''
         uses: actions/upload-artifact@v4
         with:
-          name: agent-build-${{ github.event.issue.number }}-${{ github.run_attempt }}
+          name: agent-build-${{ inputs.issue_number || github.event.issue.number }}-${{ github.run_attempt }}
           path: ${{ steps.claude.outputs.execution_file }}
           retention-days: 30

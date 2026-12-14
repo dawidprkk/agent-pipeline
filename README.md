@@ -28,6 +28,7 @@ You write the issue. Agents plan, build, test and review. **You merge.**
   agent-review.yml   reviewer (reusable)
   agent-fix.yml      fixer, "@claude" mentions (reusable)
   agent-roadmap.yml  roadmap planner: spec -> approved issues (reusable)
+  agent-dispatch.yml dispatcher: starts the next unblocked issues (reusable)
   ci.yml             lint + tests for this repo
 prompts/             one instruction file per agent
 scripts/
@@ -35,6 +36,7 @@ scripts/
   setup-labels.sh    create the labels
   run-summary.sh     turn a run log into a Markdown summary
   roadmap.sh         check a roadmap plan and create its issues (no AI)
+  dispatch.sh        pick the next issues to build (no AI)
 templates/           files a target repo copies
 evals/               benchmark of past issues (see evals/README.md)
 docs/                design and security notes
@@ -63,7 +65,19 @@ The roadmap agent (Opus) reads your product spec and the repo, and proposes the 
 2. **Post (no AI).** In a separate job, a script validates the plan and opens a *Roadmap proposal* issue: a summary, a task table, and the plan as JSON.
 3. **You decide.** Edit the JSON in the issue if you want, or close it to reject.
 4. **Apply (no AI).** Add the label `plan:approved`. The script creates the issues in order, with the label `agent:queued` and GitHub's native "blocked by" links. Re-running it is safe: it never creates the same task twice.
-5. **Build.** Add `agent:build` to a queued issue when you want it built.
+5. **Dispatch (no AI).** The dispatcher starts the queued issues for you (see below).
+
+## Dispatcher: queued issues start on their own
+
+The dispatcher is a script, not an agent. It starts the builder on a queued issue when:
+
+- all of its "blocked by" issues are closed,
+- no other build in its **lane** is running (a `lane:<name>` label, set by the roadmap; for example one `python` build and one `web` build can run side by side, but not two `python` builds that would both change the lockfile),
+- fewer than `max_parallel` builds (default 2) are running.
+
+It wakes up when a roadmap is approved, when you close an issue (merging a PR that says `Closes #N` does this), or when you run *Agents* by hand with `job: dispatch`. A started issue moves from `agent:queued` to `agent:build`. If a build fails, its issue keeps `agent:build` and holds its lane until you look at it: nothing piles up behind a broken task.
+
+You still review and merge every PR. Merging is what moves the queue forward.
 
 The spec can live in a private repo: set `spec_repo` and save a read-only deploy key for it as the secret `SPEC_DEPLOY_KEY`. The issues are public, so the agent is told to give each task only the detail the builder needs.
 
@@ -116,7 +130,7 @@ Real numbers from [language-tutor](https://github.com/dawidprkk/language-tutor).
 - [x] Plan, build, review, fix workflows
 - [x] Run summaries with cost and permission denials
 - [x] Roadmap planner: spec → approved, ordered issues
-- [ ] Dispatcher: start the next unblocked `agent:queued` issue automatically
+- [x] Dispatcher: start the next unblocked `agent:queued` issue automatically
 - [ ] Replanner: reorder work when a build fails; ask the owner before big changes
 - [ ] Eval runner over `evals/cases`
 - [ ] Telemetry to Langfuse via OpenTelemetry
