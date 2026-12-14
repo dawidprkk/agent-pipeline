@@ -12,6 +12,9 @@
 #         escalated  needs the owner (label needs-decision, @mention)
 #   gate.sh check-build <issue>
 #       After a build: if no open PR closes the issue, escalate the issue.
+#   gate.sh retry <issue>
+#       The owner answered an escalated issue with "/retry": put it back in
+#       the queue. Writes "retry" or "none" to $GATE_OUTPUT.
 #
 # Environment: GH_REPO, GH_TOKEN, OWNER, GATE_OUTPUT (decide only).
 # Optional: AUTOMERGE ("true" to merge), CHECK_TIMEOUT (seconds, default 900),
@@ -199,15 +202,33 @@ cmd_check_build() {
       while IFS= read -r line; do echo "> $line"; done <<<"$result"
       echo
     fi
-    echo 'To retry: answer or change the issue if needed, then remove `needs-decision` and `agent:build`, and add `agent:build` again.'
+    echo '**To continue:** comment `/retry`. If the builder asked something, write your answer below `/retry` in the same comment: the builder reads it. To drop the task, close the issue.'
   } >"$work/comment.md"
   gh issue edit "$issue" --add-label needs-decision >/dev/null
   gh issue comment "$issue" --body-file "$work/comment.md" >/dev/null
   say "Escalated issue #$issue: no PR."
 }
 
+cmd_retry() {
+  local issue="$1"
+  : "${GH_REPO:?}" "${GATE_OUTPUT:?}"
+  local info
+  info=$(gh issue view "$issue" --json state,labels)
+  if [[ "$(jq -r .state <<<"$info")" != "OPEN" ]] ||
+    ! jq -e '[.labels[].name] | index("needs-decision")' <<<"$info" >/dev/null; then
+    say "Issue #$issue is not waiting for a decision. Nothing to retry."
+    echo none >"$GATE_OUTPUT"
+    return 0
+  fi
+  gh issue edit "$issue" --remove-label needs-decision --remove-label agent:build --add-label agent:queued >/dev/null
+  gh issue comment "$issue" --body "Back in the queue. The dispatcher starts it when its lane is free." >/dev/null
+  say "Issue #$issue is back in the queue."
+  echo retry >"$GATE_OUTPUT"
+}
+
 case "${1:-}" in
   decide) cmd_decide "${2:?pr}" "${3:?head sha}" "${4-}" "${5:?max fix rounds}" "${6:?max lines}" ;;
   check-build) cmd_check_build "${2:?issue}" ;;
-  *) die "usage: gate.sh decide|check-build ..." ;;
+  retry) cmd_retry "${2:?issue}" ;;
+  *) die "usage: gate.sh decide|check-build|retry ..." ;;
 esac

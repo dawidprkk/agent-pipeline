@@ -76,6 +76,12 @@ jobs:
       - name: Keep pipeline files out of commits
         run: echo ".pipeline/" >> .git/info/exclude
 
+      # The agent must run the project's checks. GitHub's runners have Node,
+      # but not uv: the first dispatched build stopped because uv was missing.
+      - name: Install uv (Python projects)
+        if: hashFiles('uv.lock') != ''
+        uses: astral-sh/setup-uv@v6
+
       - name: Run builder agent
         id: claude
         uses: anthropics/claude-code-action@v1

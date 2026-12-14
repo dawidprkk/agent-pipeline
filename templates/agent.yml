@@ -13,6 +13,8 @@
 #           you (label needs-decision). Merging needs the repo variable
 #           AGENT_AUTOMERGE=true and "Allow GitHub Actions to approve PRs".
 #           When nothing is left, the roadmap agent proposes the next batch.
+# Commands: comment "/retry" on an issue labelled needs-decision to put it back
+#           in the queue (write your answer below it)
 #
 # Tip: once the pipeline is stable, pin @main to a tag such as @v1.
 name: Agents
@@ -137,6 +139,19 @@ jobs:
       contents: read
       issues: write
       pull-requests: read
+    secrets: inherit
+
+  command:
+    if: github.event_name == 'issue_comment' && startsWith(github.event.comment.body, '/')
+    uses: dawidprkk/agent-pipeline/.github/workflows/agent-command.yml@main
+    # with:
+    #   max_parallel: 2
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      id-token: write
+      actions: read
     secrets: inherit
 
   fix:

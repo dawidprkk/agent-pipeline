@@ -30,6 +30,7 @@ You approve the plan. Agents build, test, review and fix. A script with fixed ru
   agent-roadmap.yml  roadmap planner: spec -> approved issues (reusable)
   agent-dispatch.yml dispatcher: starts the next unblocked issues (reusable)
   agent-gate.yml     gate: fix, merge or escalate after a review (reusable)
+  agent-command.yml  owner commands in comments, e.g. /retry (reusable)
   ci.yml             lint + tests for this repo
 prompts/             one instruction file per agent
 scripts/
@@ -91,7 +92,11 @@ After each review of an agent PR, the gate (a script, not an agent) reads the re
 | `pass` | Waits for the required checks. Merges if they are green, the PR is under 600 changed lines (lockfiles not counted), and it touches no protected files. Lists any dependency changes in the merge comment. Then runs the dispatcher. |
 | `escalate`, or `sensitive` | Asks you. |
 
-"Asks you" means: the PR and its issue get the label `needs-decision`, and a comment @mentions you, so GitHub notifies you. Only that lane stops. The other lanes keep working. The builder also asks you when it finishes without a PR (for example, when the issue was unclear).
+"Asks you" means: the PR and its issue get the label `needs-decision`, and a comment @mentions you, so GitHub notifies you. Only that lane stops. The other lanes keep working. The builder also asks you when it finishes without a PR (for example, when the issue was unclear); that comment quotes its last message.
+
+**How you answer:**
+- On an **issue**: comment `/retry`. Write your answer below it in the same comment; the builder reads it. A script puts the issue back in the queue and starts the dispatcher. To drop the task, close the issue.
+- On a **PR**: merge it yourself, or comment `@claude <what to change>` and merge after the fix, or close it.
 
 When nothing is queued or running any more, the roadmap agent proposes the next batch from the spec. It waits for your `plan:approved`, like any proposal.
 

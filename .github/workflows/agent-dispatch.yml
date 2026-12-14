@@ -26,7 +26,7 @@ on:
         type: string
         default: main
       from_gate:
-        description: Set by agent-gate.yml after it merged a PR
+        description: Set by agent-gate.yml after a merge, or agent-command.yml after /retry
         type: boolean
         default: false
     outputs:

@@ -33,7 +33,7 @@ Do these once in every repo that holds the `CLAUDE_CODE_OAUTH_TOKEN` secret.
 - [ ] *Fork pull request workflows from outside collaborators*: **Require approval for all external contributors**
 - [ ] *Workflow permissions*: **Read repository contents** (read-only default). The agent jobs ask for more themselves.
 - [ ] *Allow GitHub Actions to create and approve pull requests*: **off**, unless you use auto-merge. The gate needs it **on**, so its approval counts. That is safe because only workflows in your repo can use that approval, agents never get the workflow token, and changes to `.github/` need your own approval. Keep 1 required approval on `main`.
-- [ ] *Actions permissions*: **Allow select actions**: `actions/*`, `anthropics/claude-code-action@*`, `oven-sh/setup-bun@*` (used inside claude-code-action), `dawidprkk/agent-pipeline/*`. `scripts/harden-repo.sh` applies all of these settings.
+- [ ] *Actions permissions*: **Allow select actions**: `actions/*`, `anthropics/claude-code-action@*`, `oven-sh/setup-bun@*` (used inside claude-code-action), `astral-sh/setup-uv@*` (the builder and fixer install uv for Python projects), `dawidprkk/agent-pipeline/*`. `scripts/harden-repo.sh` applies all of these settings.
 
 **Settings → Rules → Rulesets** (rule for the default branch)
 - [ ] Require a pull request before merging, with 1 approval
