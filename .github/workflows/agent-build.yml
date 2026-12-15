@@ -27,6 +27,10 @@ on:
           covers uv, npm and make. Add more in the caller, for example "Bash(mix:*)".
         type: string
         default: "Bash(uv:*),Bash(npm:*),Bash(npx:*),Bash(node:*),Bash(make:*),Bash(ls:*),Bash(mkdir:*)"
+      supabase_version:
+        description: Supabase CLI version for the local test database (only used if supabase/config.* exists)
+        type: string
+        default: "3.6.0"
       issue_number:
         description: Set by the dispatcher. 0 = use the issue from the label event.
         type: number
@@ -86,6 +90,19 @@ jobs:
       - name: Install uv (Python projects)
         if: hashFiles('uv.lock') != ''
         uses: astral-sh/setup-uv@v6
+
+      # Database tests skip when DATABASE_URL is not set, and the agent may not
+      # set variables itself (only commands that start with uv, npm, ... are
+      # allowed). So start a throwaway local database here and set it for all
+      # later steps. The address is the fixed local default, not a secret.
+      # If the database does not start, the agent works without it, as before.
+      - name: Start local Supabase database
+        if: hashFiles('supabase/config.*') != ''
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          npx -y supabase@${{ inputs.supabase_version }} db start
+          echo "DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:54322/postgres" >> "$GITHUB_ENV"
 
       - name: Run builder agent
         id: claude

@@ -14,6 +14,12 @@ What worked, what failed, and what changed because of it. Add an entry each time
 
 ## Entries
 
+### 2026-12-15: Builders opened good PRs as drafts because they couldn't run the database tests
+**What happened:** language-tutor#101 and #106 stopped for the owner as drafts. In both, the code was fine and CI passed every database test.
+**Why:** The builder started the local database itself, but could not point the tests at it. The allowlist matches how a command starts (`uv`, `npm`, ...), so `DATABASE_URL=... uv run pytest`, `export` and `env` were all denied. Drafts also skip the AI review, so the owner had to read the code.
+**Change:** The build and fix jobs start the database and set `DATABASE_URL` before the agent runs. The prompts say: tests that can't run here but run in CI are no reason for a draft.
+**Result:** <fill in after the next database task>.
+
 ### 2026-12-15: A temporary GitHub error crashed the gate, and nobody was told
 **What happened:** On language-tutor#99 the reviewer asked for a fix. The gate added the `fix-round-1` label and crashed before it started the fixer. The PR sat for 18 minutes with no message, and the `python` lane stopped.
 **Why:** GitHub answered one call with "502 Bad Gateway". The script stops on the first error. A crash also writes no comment, so the owner gets no notification. #97 had the same silence earlier that day.
