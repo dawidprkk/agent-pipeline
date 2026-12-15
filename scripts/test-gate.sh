@@ -22,7 +22,12 @@ set -euo pipefail
 echo "gh $*" >>"$FAKE_DIR/log"
 prev=""
 for a in "$@"; do [[ "$prev" == "--body-file" ]] && cat "$a" >>"$FAKE_DIR/log"; prev="$a"; done
+if [[ "$1 $2" == "$(cat "$FAKE_DIR/broken" 2>/dev/null)" ]]; then
+  left=$(cat "$FAKE_DIR/broken_times")
+  if ((left > 0)); then echo $((left - 1)) >"$FAKE_DIR/broken_times"; cat "$FAKE_DIR/broken_error" >&2; exit 1; fi
+fi
 case "$1 $2" in
+  "pr view") cat "$FAKE_DIR/state" 2>/dev/null || true ;;
   "api repos/o/r/pulls/7") cat "$FAKE_DIR/pr.json" ;;
   "api repos/o/r/pulls/7/files") cat "$FAKE_DIR/files.json" ;;
   "pr checks") cat "$FAKE_DIR/checks.json" ;;
@@ -42,7 +47,7 @@ FIX='{"verdict":"fix","blocking_findings":1,"sensitive":false,"reason":"Missing 
 # setup [jq edits to the default PR]
 setup() {
   : >"$D/log"
-  rm -f "$D/merge_fails"
+  rm -f "$D/merge_fails" "$D/broken" "$D/state" "$tmp/action"
   jq -n '{state: "open", title: "feat: x", draft: false, user: {login: "claude[bot]"}, head: {sha: "abc"},
           body: "Closes #15\n\nWhat changed", labels: [{name: "agent-pr"}]}' | jq "${1:-.}" >"$D/pr.json"
   printf '%s\n' '[{"filename": "core/x.py", "additions": 40, "deletions": 2},
@@ -51,7 +56,7 @@ setup() {
 }
 decide() {  # decide <verdict> [max_rounds] [automerge]
   PATH="$tmp/bin:$PATH" FAKE_DIR="$D" GH_REPO=o/r OWNER=dawid GATE_OUTPUT="$tmp/action" AUTOMERGE="${3-true}" \
-    CHECK_TIMEOUT=0 CHECK_INTERVAL=0 MERGE_RETRY_INTERVAL=0 bash "$script" decide 7 abc "$1" "${2:-2}" 600 >"$tmp/report" 2>&1 || echo "exit $?" >>"$tmp/report"
+    CHECK_TIMEOUT=0 CHECK_INTERVAL=0 MERGE_RETRY_INTERVAL=0 GH_RETRY_INTERVAL=0 bash "$script" decide 7 abc "$1" "${2:-2}" 600 >"$tmp/report" 2>&1 || echo "exit $?" >>"$tmp/report"
 }
 action() { cat "$tmp/action" 2>/dev/null || echo missing; }
 logged() { grep -qF -- "$1" "$D/log"; }
@@ -125,6 +130,20 @@ setup; echo 99 >"$D/merge_fails"; echo "$BUSY" >"$D/merge_error"; decide "$PASS"
 check "a merge that keeps colliding asks the owner" "[ \$(action) = escalated ] && [ \$(merges) = 5 ] && ! logged 'issue close'"
 setup; echo 99 >"$D/merge_fails"; echo 'Pull request is not mergeable: conflict' >"$D/merge_error"; decide "$PASS"
 check "any other merge error asks the owner at once" "[ \$(action) = escalated ] && [ \$(merges) = 1 ] && logged 'not mergeable: conflict'"
+
+setup; echo 1 >"$D/merge_fails"; echo 'some other error' >"$D/merge_error"; echo MERGED >"$D/state"; decide "$PASS"
+check "an error after GitHub did merge counts as merged" "[ \$(action) = merged ] && [ \$(merges) = 1 ]"
+
+# Temporary GitHub errors. break_gh "<gh command>" <times> <error>
+break_gh() { echo "$1" >"$D/broken"; echo "$2" >"$D/broken_times"; echo "$3" >"$D/broken_error"; }
+calls() { grep -c "^gh $1" "$D/log" || true; }
+GATEWAY='non-200 OK status code: 502 Bad Gateway body: "<html>"'
+setup; break_gh "pr edit" 2 "$GATEWAY"; decide "$FIX"
+check "a 502 is retried and the fix starts" "[ \$(action) = fix ] && [ \$(calls 'pr edit') = 3 ]"
+setup; break_gh "pr edit" 99 "$GATEWAY"; decide "$FIX"
+check "a 502 that stays fails the job" "[ \$(action) = missing ] && [ \$(calls 'pr edit') = 4 ] && grep -q '^exit 1' '$tmp/report'"
+setup; break_gh "pr edit" 99 "HTTP 403: Resource not accessible"; decide "$FIX"
+check "a permission error is not retried" "[ \$(action) = missing ] && [ \$(calls 'pr edit') = 1 ]"
 
 # Fixed risk rules. `files` writes one changed file; the diff lines come from stdin.
 files() {  # files <filename> [status]

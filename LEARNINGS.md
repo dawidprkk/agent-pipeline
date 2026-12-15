@@ -14,6 +14,12 @@ What worked, what failed, and what changed because of it. Add an entry each time
 
 ## Entries
 
+### 2026-12-15: A temporary GitHub error crashed the gate, and nobody was told
+**What happened:** On language-tutor#99 the reviewer asked for a fix. The gate added the `fix-round-1` label and crashed before it started the fixer. The PR sat for 18 minutes with no message, and the `python` lane stopped.
+**Why:** GitHub answered one call with "502 Bad Gateway". The script stops on the first error. A crash also writes no comment, so the owner gets no notification. #97 had the same silence earlier that day.
+**Change:** `gh-retry.sh` wraps `gh` in the gate and the dispatcher: up to 4 attempts on 5xx and connection errors, no retry on other errors. If the gate still crashes, a last step @mentions the owner on the PR with a link to the run.
+**Result:** <fill in after the next GitHub error>. #99 was unblocked by removing the label and rerunning the failed job.
+
 ### 2026-12-15: Two lanes merged in the same second and one gate crashed
 **What happened:** On language-tutor#97 the review and the checks passed, but the gate job failed. The PR stayed open with no comment or label, and the `python` lane stopped.
 **Why:** The gate merged #98 (`web` lane) at the same moment. GitHub refused the second merge: "Base branch was modified. Review and try the merge again." The script ran under `set -e` with no retry, so it just exited.

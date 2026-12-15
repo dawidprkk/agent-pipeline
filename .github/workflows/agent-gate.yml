@@ -104,6 +104,26 @@ jobs:
           bash .pipeline/scripts/gate.sh decide "$PR" "$HEAD_SHA" "$VERDICT" "$MAX_FIX_ROUNDS" "$MAX_LINES" >> "$GITHUB_STEP_SUMMARY"
           echo "action=$(cat "$GATE_OUTPUT")" >> "$GITHUB_OUTPUT"
 
+      # A crash writes no comment and no label, so the lane would stop silently.
+      # No needs-decision label here: with it, a re-run would do nothing.
+      - name: Tell the owner about a crash
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          PR: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          for try in 1 2 3 4 5; do
+            if gh pr comment "$PR" --body "@$OWNER **The gate crashed**, so this PR is stuck. Open [the run]($RUN_URL) and click **Re-run failed jobs**. If it crashes again, read the log of the gate job."; then
+              exit 0
+            fi
+            echo "Comment attempt $try failed."
+            sleep 20
+          done
+          exit 1
+
   fix:
     needs: decide
     if: needs.decide.outputs.action == 'fix'
