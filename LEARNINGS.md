@@ -17,7 +17,7 @@ What worked, what failed, and what changed because of it. Add an entry each time
 ### 2026-12-15: The gate asked the owner too often
 **What happened:** 7 of 29 agent PRs in language-tutor stopped as "security-sensitive". The owner merged 6 of them unchanged. Only #78 needed a change (an outdated default model).
 **Why:** The reviewer set `sensitive` by topic: anything near login, tokens or row-level security. Reusing a tested pattern counted the same as inventing a new one. Asking too often is a risk too: people start to click "merge" without reading.
-**Change:** `sensitive` now means a *new* security risk or cost. A second flag, `touches_security`, only marks the merge comment. Because the AI now decides more, `gate.sh` also checks the diff with fixed rules: auth files, new keys in `.env` files, and risky migrations.
+**Change:** `sensitive` now means a *new* security risk or cost. A second flag, `touches_security`, only marks the merge: a 🔒 in the commit title, also added by a script check on the diff. Because the AI now decides more, `gate.sh` also checks the diff with fixed rules: auth files, new keys in `.env` files, and risky migrations.
 **Result:** Replaying the fixed rules on all 29 PRs stops #33 (token checks), #50 (login) and #78 (new API key), and none of the other 4. The reviewer's new flag can't be replayed; check it on the next batch.
 
 ### 2026-12-14: A dispatched build branched from a PR's merge ref, and its PR got no checks

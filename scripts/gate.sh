@@ -12,6 +12,8 @@
 #         escalated  needs the owner (label needs-decision, @mention)
 #   gate.sh risks <files.json>
 #       Print why the fixed rules would stop a PR (GitHub's "list PR files" JSON).
+#   gate.sh security-related <files.json>
+#       Print true if a merge of this PR gets a 🔒 in its commit title.
 #   gate.sh check-build <issue>
 #       After a build: if no open PR closes the issue, escalate the issue.
 #   gate.sh retry <issue>
@@ -87,6 +89,18 @@ risky_changes() {  # risky_changes <files.json>
          end
        else empty end)
   ' "$1" | sort -u
+}
+
+# Does the diff look security-related? Only used to mark the merge with a lock,
+# so it doesn't depend on the reviewer remembering its flag. Prints true or false.
+security_related() {  # security_related <files.json>
+  jq -r '
+    any(.[];
+      (.filename | test("(^|/)migrations/.*\\.sql$|(^|/)\\.env[^/]*$|(^|/)(auth|login|session|middleware|proxy)[^/]*(/|\\.(py|ts|tsx|js)$)"))
+      or ((.filename | test("\\.(py|ts|tsx|js|sql)$")) and
+          ((.patch // "") | split("\n") | any(.[];
+            test("^[+-]") and test("current_user|access_?token|bearer|api_?key|secret|password|auth\\.uid|row level security|user_id"; "i")))))
+  ' "$1"
 }
 
 wait_for_checks() {  # prints: pass | fail | timeout
@@ -187,6 +201,11 @@ cmd_decide() {
     | .filename as $f | (.patch // "") | split("\n")[]
     | select(startswith("+") and (startswith("+++") | not)) | "- `\($f)`: `\(.[1:] | gsub("^\\s+"; ""))`"' "$WORK/files.json")
 
+  local subject
+  [[ "$(security_related "$WORK/files.json")" == "false" ]] || touches_security=true
+  subject="$(jq -r .title "$WORK/pr.json") (#$PR)"
+  if [[ "$touches_security" == "true" ]]; then subject="$subject 🔒"; fi
+
   if [[ "${AUTOMERGE:-}" != "true" ]]; then
     gh pr edit "$PR" --add-label agent:ready >/dev/null
     gh pr comment "$PR" --body "Gate: ready to merge (review pass, checks green, $lines lines). Auto-merge is off, so you merge it. Turn it on with the repo variable \`AGENT_AUTOMERGE=true\`." >/dev/null
@@ -194,7 +213,7 @@ cmd_decide() {
   fi
 
   gh pr review "$PR" --approve --body "Gate: review pass, required checks green, $lines changed lines, no protected files." >/dev/null
-  gh pr merge "$PR" --squash --delete-branch --match-head-commit "$head_sha" >/dev/null
+  gh pr merge "$PR" --squash --subject "$subject" --delete-branch --match-head-commit "$head_sha" >/dev/null
   # GitHub closes the issue from "Closes #N" too, but maybe not before the
   # dispatcher looks. Close it now so its lane counts as free.
   gh issue close "$ISSUE" --reason completed >/dev/null || true
@@ -269,9 +288,10 @@ cmd_retry() {
 }
 
 case "${1:-}" in
+  security-related) security_related "${2:?files.json}" ;;
   risks) risky_changes "${2:?files.json}" ;;
   decide) cmd_decide "${2:?pr}" "${3:?head sha}" "${4-}" "${5:?max fix rounds}" "${6:?max lines}" ;;
   check-build) cmd_check_build "${2:?issue}" ;;
   retry) cmd_retry "${2:?issue}" ;;
-  *) die "usage: gate.sh decide|risks|check-build|retry ..." ;;
+  *) die "usage: gate.sh decide|risks|security-related|check-build|retry ..." ;;
 esac

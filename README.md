@@ -97,7 +97,7 @@ After each review of an agent PR, the gate (a script, not an agent) reads the re
 - adds a key, secret, token or password to an `.env` file (a new service, maybe a new cost)
 - edits an existing migration, or adds one that drops or changes data, weakens row-level security, opens access to visitors who are not logged in, or creates a table without row-level security
 
-Security-related PRs that reuse a tested pattern merge on their own. Their merge comment has a 🔒, so you can find them later: search PRs for `"merged without you" in:comments`.
+Security-related PRs that reuse a tested pattern merge on their own. Their commit title ends with 🔒, so you can find them later: `git log --grep=🔒`. The lock is added when the reviewer sets `touches_security` **or** when the script finds security-related files or words in the diff.
 
 "Asks you" means: the PR and its issue get the label `needs-decision`, and a comment @mentions you, so GitHub notifies you. Only that lane stops. The other lanes keep working. The builder also asks you when it finishes without a PR (for example, when the issue was unclear); that comment quotes its last message.
 

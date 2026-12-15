@@ -39,7 +39,7 @@ FIX='{"verdict":"fix","blocking_findings":1,"sensitive":false,"reason":"Missing 
 # setup [jq edits to the default PR]
 setup() {
   : >"$D/log"
-  jq -n '{state: "open", draft: false, user: {login: "claude[bot]"}, head: {sha: "abc"},
+  jq -n '{state: "open", title: "feat: x", draft: false, user: {login: "claude[bot]"}, head: {sha: "abc"},
           body: "Closes #15\n\nWhat changed", labels: [{name: "agent-pr"}]}' | jq "${1:-.}" >"$D/pr.json"
   printf '%s\n' '[{"filename": "core/x.py", "additions": 40, "deletions": 2},
          {"filename": "pyproject.toml", "additions": 1, "deletions": 0, "patch": "@@ -1 +1,2 @@\n deps = [\n+  \"spacy>=3.8\","}]' >"$D/files.json"
@@ -54,7 +54,7 @@ logged() { grep -qF -- "$1" "$D/log"; }
 
 setup; decide "$PASS"
 check "pass + green merges" "[ \$(action) = merged ]"
-check "approves before merging" "logged 'pr review 7 --approve' && logged 'pr merge 7 --squash --delete-branch --match-head-commit abc'"
+check "approves before merging" "logged 'pr review 7 --approve' && logged 'pr merge 7 --squash --subject feat: x (#7) --delete-branch --match-head-commit abc'"
 check "lists dependency changes in the merge comment" "logged 'spacy>=3.8'"
 check "closes the issue after merging" "logged 'issue close 15 --reason completed'"
 
@@ -132,8 +132,13 @@ create policy own on public.notes
 setup; files "$M" <<<"$SAFE_SQL"; decide '{"verdict":"pass","blocking_findings":0,"sensitive":false,"touches_security":true,"reason":"Own-row policies, tested."}'
 check "new table with own-row policies merges" "[ \$(action) = merged ]"
 check "a security-related merge is marked for later" "logged 'merged without you'"
+check "a security-related merge has the lock in its commit title" "logged '--subject feat: x (#7) 🔒 --delete-branch'"
+setup; files api/src/me.py <<<'def me(user: CurrentUser = Depends(current_user)): ...'; decide "$PASS"
+check "the lock is added even if the reviewer forgets its flag" "[ \$(action) = merged ] && logged '(#7) 🔒'"
+setup; files web/src/page.tsx <<<'<h1>Hello</h1>'; decide '{"verdict":"pass","sensitive":false,"touches_security":true,"reason":"x"}'
+check "the reviewer's flag alone adds the lock" "logged '(#7) 🔒'"
 setup; decide "$PASS"
-check "a normal merge is not marked" "! logged 'merged without you'"
+check "a normal merge is not marked" "! logged 'merged without you' && ! logged '🔒'"
 
 stops "drop table stops" "$M" added 'DROP TABLE public.notes;'
 stops "delete from stops" "$M" added 'delete from public.notes;'
