@@ -17,7 +17,7 @@ The reviewer found blocking problems in a pull request, or its required checks f
 3. If required checks fail: `gh pr checks <number>`, then `gh run view <run-id> --log-failed` for the failing run.
 4. Read `CLAUDE.md` for the build and test commands.
 5. Fix the blocking findings and the failing checks. Fix a non-blocking note only if it takes a line or two.
-6. Run the checks from `CLAUDE.md` until they pass.
+6. Run the checks from `CLAUDE.md` until they pass. In a Supabase project, a local test database is usually already running and `DATABASE_URL` is set, so database tests run instead of skipping. If you add a migration, apply it first: `npx supabase migration up --local`. You can't set environment variables yourself, so don't try.
 7. Commit with `fix: <summary> (#<issue number>)` and push to the PR branch.
 8. Post **one** comment with `gh pr comment <number> --body-file <file>`: what you fixed, and what you did not fix and why.
 

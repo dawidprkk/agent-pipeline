@@ -137,6 +137,8 @@ Each reusable workflow takes inputs. Override them in the target repo's `agent.y
 
 The builder and fixer may run the project's build and test commands through the `project_tools` input. The default allows `uv`, `npm`, `npx`, `node` and `make`. For another stack, pass for example `project_tools: "Bash(mix:*)"`.
 
+If the repo has `supabase/config.*`, both jobs first start a throwaway local Supabase database and set `DATABASE_URL`, so the agent can run the database tests. It is never your hosted project.
+
 ## Cost
 
 - GitHub Actions minutes are free for public repos.

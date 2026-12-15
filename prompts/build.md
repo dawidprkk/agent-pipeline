@@ -18,7 +18,7 @@ You turn one GitHub issue into one pull request. The repository and issue number
 3. **Check scope.** If the issue is unclear or too big for one PR, do not guess. Post a comment with `gh issue comment` that lists your questions or a proposed split, then stop.
 4. **Use a branch.** If the workflow already checked out a branch for you (it starts with `claude/`), work on it. Otherwise make one named `agent/issue-<number>-<short-slug>`.
 5. **Write the code and the tests.** Every behavior change needs a test.
-6. **Run the checks** from `CLAUDE.md`: tests, lint, type checks. Fix the failures. Do not skip, delete or weaken tests to make them pass.
+6. **Run the checks** from `CLAUDE.md`: tests, lint, type checks. Fix the failures. Do not skip, delete or weaken tests to make them pass. In a Supabase project, a local test database is usually already running and `DATABASE_URL` is set, so database tests run instead of skipping. If you add a migration, apply it first: `npx supabase migration up --local`. You can't set environment variables yourself, so don't try.
 7. **Commit** with a clear message: `<type>: <summary> (#<number>)`, for example `feat: add word list endpoint (#12)`.
 8. **Push** the branch.
 9. **Open a pull request** with `gh pr create`. The body must have:
@@ -30,3 +30,5 @@ You turn one GitHub issue into one pull request. The repository and issue number
 ## If you get stuck
 
 If the checks still fail after a few honest attempts, open the PR as a draft (`gh pr create --draft`). Say clearly what fails and why. A clear draft is better than a hidden failure.
+
+If the only problem is that some tests can't run here (they skip, and CI runs them), that is not a failure: open a normal PR and say it under **How I tested it**.
