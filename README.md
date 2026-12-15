@@ -101,6 +101,8 @@ Security-related PRs that reuse a tested pattern merge on their own. Their commi
 
 "Asks you" means: the PR and its issue get the label `needs-decision`, and a comment @mentions you, so GitHub notifies you. Only that lane stops. The other lanes keep working. The builder also asks you when it finishes without a PR (for example, when the issue was unclear); that comment quotes its last message.
 
+If GitHub has a temporary error, the gate and the dispatcher try again by themselves. If the gate still crashes, it @mentions you on the PR with a link to the run: open it and click **Re-run failed jobs**.
+
 **How you answer:**
 - On an **issue**: comment `/retry`. Write your answer below it in the same comment; the builder reads it. A script puts the issue back in the queue and starts the dispatcher. To drop the task, close the issue.
 - On a **PR**: merge it yourself, or comment `@claude <what to change>` and merge after the fix, or close it.

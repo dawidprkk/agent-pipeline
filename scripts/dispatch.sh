@@ -19,6 +19,9 @@
 # Needs GH_REPO (owner/repo) and GH_TOKEN.
 set -euo pipefail
 
+# shellcheck source=scripts/gh-retry.sh
+source "$(dirname "${BASH_SOURCE[0]}")/gh-retry.sh"
+
 die() { echo "::error::$*" >&2; exit 1; }
 
 lane_of() {

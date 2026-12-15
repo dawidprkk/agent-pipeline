@@ -26,6 +26,9 @@
 # AUTH_FILES (regex of the files that decide who a user is).
 set -euo pipefail
 
+# shellcheck source=scripts/gh-retry.sh
+source "$(dirname "${BASH_SOURCE[0]}")/gh-retry.sh"
+
 AGENT_LOGIN='claude[bot]'
 PROTECTED="${PROTECTED:-^(\.github/|CLAUDE\.md$)}"
 AUTH_FILES="${AUTH_FILES:-(^|/)(auth|middleware|proxy)\.(py|ts|tsx|js)$}"
@@ -131,6 +134,8 @@ merge_pr() {  # merge_pr <head_sha> <subject>
     if err=$(gh pr merge "$PR" --squash --subject "$2" --delete-branch --match-head-commit "$1" 2>&1 >/dev/null); then
       return 0
     fi
+    # GitHub can answer with an error after it did the merge.
+    if [[ "$(gh pr view "$PR" --json state --jq .state || true)" == "MERGED" ]]; then return 0; fi
     say "Merge attempt $try failed: $err"
     [[ "$err" == *"Base branch was modified"* ]] || break
     sleep "${MERGE_RETRY_INTERVAL:-5}"
