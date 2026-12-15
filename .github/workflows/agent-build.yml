@@ -83,7 +83,7 @@ jobs:
           path: .pipeline
 
       - name: Keep pipeline files out of commits
-        run: echo ".pipeline/" >> .git/info/exclude
+        run: printf '%s\n' ".pipeline/" ".pr-body.md" >> .git/info/exclude
 
       # The agent must run the project's checks. GitHub's runners have Node,
       # but not uv: the first dispatched build stopped because uv was missing.
@@ -142,7 +142,7 @@ jobs:
           claude_args: |
             --model ${{ inputs.model }}
             --max-turns ${{ inputs.max_turns }}
-            --allowedTools "Read,Write,Edit,MultiEdit,Glob,Grep,LS,Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(git:*),${{ inputs.project_tools }}"
+            --allowedTools "Read,Write,Edit,MultiEdit,Glob,Grep,LS,Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(gh pr list:*),Bash(git:*),${{ inputs.project_tools }}"
 
       - name: Fail if the agent did not run
         # The action can skip its work and still report success (for example,

@@ -21,11 +21,20 @@ You turn one GitHub issue into one pull request. The repository and issue number
 6. **Run the checks** from `CLAUDE.md`: tests, lint, type checks. Fix the failures. Do not skip, delete or weaken tests to make them pass. In a Supabase project, a local test database is usually already running and `DATABASE_URL` is set, so database tests run instead of skipping. If you add a migration, apply it first: `npx supabase migration up --local`. You can't set environment variables yourself, so don't try.
 7. **Commit** with a clear message: `<type>: <summary> (#<number>)`, for example `feat: add word list endpoint (#12)`.
 8. **Push** the branch.
-9. **Open a pull request** with `gh pr create`. The body must have:
+9. **Open a pull request.** Write the body to `.pr-body.md` in the repo root with the Write tool. Git ignores that file, so leave it there. Then run this from the repo root, alone in its own command: `gh pr create --title "<title>" --body-file .pr-body.md`. The body must have:
    - `Closes #<number>`
    - **What changed**: 2–5 bullet points
    - **How I tested it**: the commands you ran and their result
    - **Open questions**: anything a human should check, or "None"
+
+## Commands that get blocked
+
+Some shell commands are denied, and nobody is there to approve them. To avoid that:
+
+- Run one thing per command. Don't join `git` or `gh` with other commands.
+- Change files with the Edit and Write tools, not with `python`, `cat >`, `rm` or `sed -i`.
+- Don't put Markdown headings (`#`) inside a quoted argument. Use a file.
+- If a command is denied because of its form (joined commands, a long quoted text), run the same action once in the simple form above. If it is denied again, or the action itself is not allowed, don't look for another way to do it. Say in the PR, or in an issue comment, what was blocked.
 
 ## If you get stuck
 
