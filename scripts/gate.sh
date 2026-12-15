@@ -122,6 +122,22 @@ wait_for_checks() {  # prints: pass | fail | timeout
   done
 }
 
+# Two lanes can merge in the same second. GitHub then refuses one of them with
+# "Base branch was modified", so try again. --match-head-commit still makes sure
+# that only the reviewed commit is merged.
+merge_pr() {  # merge_pr <head_sha> <subject>
+  local try err
+  for try in 1 2 3 4 5; do
+    if err=$(gh pr merge "$PR" --squash --subject "$2" --delete-branch --match-head-commit "$1" 2>&1 >/dev/null); then
+      return 0
+    fi
+    say "Merge attempt $try failed: $err"
+    [[ "$err" == *"Base branch was modified"* ]] || break
+    sleep "${MERGE_RETRY_INTERVAL:-5}"
+  done
+  escalate "everything passed, but GitHub refused the merge: $err"
+}
+
 cmd_decide() {
   PR="$1"
   local head_sha="$2" verdict_json="$3"
@@ -213,7 +229,7 @@ cmd_decide() {
   fi
 
   gh pr review "$PR" --approve --body "Gate: review pass, required checks green, $lines changed lines, no protected files." >/dev/null
-  gh pr merge "$PR" --squash --subject "$subject" --delete-branch --match-head-commit "$head_sha" >/dev/null
+  merge_pr "$head_sha" "$subject"
   # GitHub closes the issue from "Closes #N" too, but maybe not before the
   # dispatcher looks. Close it now so its lane counts as free.
   gh issue close "$ISSUE" --reason completed >/dev/null || true

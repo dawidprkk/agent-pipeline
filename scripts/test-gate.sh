@@ -26,6 +26,9 @@ case "$1 $2" in
   "api repos/o/r/pulls/7") cat "$FAKE_DIR/pr.json" ;;
   "api repos/o/r/pulls/7/files") cat "$FAKE_DIR/files.json" ;;
   "pr checks") cat "$FAKE_DIR/checks.json" ;;
+  "pr merge")
+    left=$(cat "$FAKE_DIR/merge_fails" 2>/dev/null || echo 0)
+    if ((left > 0)); then echo $((left - 1)) >"$FAKE_DIR/merge_fails"; cat "$FAKE_DIR/merge_error" >&2; exit 1; fi ;;
   "pr list") cat "$FAKE_DIR/prs.json" ;;
   "issue view") cat "$FAKE_DIR/issue.json" ;;
   *) : ;;
@@ -39,6 +42,7 @@ FIX='{"verdict":"fix","blocking_findings":1,"sensitive":false,"reason":"Missing 
 # setup [jq edits to the default PR]
 setup() {
   : >"$D/log"
+  rm -f "$D/merge_fails"
   jq -n '{state: "open", title: "feat: x", draft: false, user: {login: "claude[bot]"}, head: {sha: "abc"},
           body: "Closes #15\n\nWhat changed", labels: [{name: "agent-pr"}]}' | jq "${1:-.}" >"$D/pr.json"
   printf '%s\n' '[{"filename": "core/x.py", "additions": 40, "deletions": 2},
@@ -47,7 +51,7 @@ setup() {
 }
 decide() {  # decide <verdict> [max_rounds] [automerge]
   PATH="$tmp/bin:$PATH" FAKE_DIR="$D" GH_REPO=o/r OWNER=dawid GATE_OUTPUT="$tmp/action" AUTOMERGE="${3-true}" \
-    CHECK_TIMEOUT=0 CHECK_INTERVAL=0 bash "$script" decide 7 abc "$1" "${2:-2}" 600 >"$tmp/report" 2>&1 || echo "exit $?" >>"$tmp/report"
+    CHECK_TIMEOUT=0 CHECK_INTERVAL=0 MERGE_RETRY_INTERVAL=0 bash "$script" decide 7 abc "$1" "${2:-2}" 600 >"$tmp/report" 2>&1 || echo "exit $?" >>"$tmp/report"
 }
 action() { cat "$tmp/action" 2>/dev/null || echo missing; }
 logged() { grep -qF -- "$1" "$D/log"; }
@@ -112,6 +116,15 @@ setup; echo '[{"filename": "core/big.py", "additions": 700, "deletions": 0}]' >"
 check "too big escalates" "[ \$(action) = escalated ]"
 setup; echo '[{"filename": "core/x.py", "additions": 50, "deletions": 0}, {"filename": "web/package-lock.json", "additions": 3000, "deletions": 900}]' >"$D/files.json"; decide "$PASS"
 check "lockfiles don't count toward size" "[ \$(action) = merged ]"
+
+merges() { grep -c '^gh pr merge' "$D/log" || true; }
+BUSY='GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)'
+setup; echo 2 >"$D/merge_fails"; echo "$BUSY" >"$D/merge_error"; decide "$PASS"
+check "a merge that collides with another one is retried" "[ \$(action) = merged ] && [ \$(merges) = 3 ]"
+setup; echo 99 >"$D/merge_fails"; echo "$BUSY" >"$D/merge_error"; decide "$PASS"
+check "a merge that keeps colliding asks the owner" "[ \$(action) = escalated ] && [ \$(merges) = 5 ] && ! logged 'issue close'"
+setup; echo 99 >"$D/merge_fails"; echo 'Pull request is not mergeable: conflict' >"$D/merge_error"; decide "$PASS"
+check "any other merge error asks the owner at once" "[ \$(action) = escalated ] && [ \$(merges) = 1 ] && logged 'not mergeable: conflict'"
 
 # Fixed risk rules. `files` writes one changed file; the diff lines come from stdin.
 files() {  # files <filename> [status]

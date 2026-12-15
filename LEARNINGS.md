@@ -14,6 +14,12 @@ What worked, what failed, and what changed because of it. Add an entry each time
 
 ## Entries
 
+### 2026-12-15: Two lanes merged in the same second and one gate crashed
+**What happened:** On language-tutor#97 the review and the checks passed, but the gate job failed. The PR stayed open with no comment or label, and the `python` lane stopped.
+**Why:** The gate merged #98 (`web` lane) at the same moment. GitHub refused the second merge: "Base branch was modified. Review and try the merge again." The script ran under `set -e` with no retry, so it just exited.
+**Change:** The gate tries up to 5 times on that error. Any other merge error, or 5 failures, goes to the owner as `needs-decision` with GitHub's message, so a lane never stops silently.
+**Result:** <fill in after the next collision>. #97 was unblocked by rerunning the failed job.
+
 ### 2026-12-15: The gate asked the owner too often
 **What happened:** 7 of 29 agent PRs in language-tutor stopped as "security-sensitive". The owner merged 6 of them unchanged. Only #78 needed a change (an outdated default model).
 **Why:** The reviewer set `sensitive` by topic: anything near login, tokens or row-level security. Reusing a tested pattern counted the same as inventing a new one. Asking too often is a risk too: people start to click "merge" without reading.
