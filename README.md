@@ -16,7 +16,7 @@ You approve the plan. Agents build, test, review and fix. A script with fixed ru
 - **Reusable workflows.** The logic lives here. A target repo adds one file (`templates/agent.yml`) and calls these workflows. When a prompt improves, every project gets the change.
 - **Least privilege.** The planner and reviewer run in strict mode with a read-only tool list. Only the builder and fixer can push.
 - **Untrusted input stays out of prompts.** Prompts get only the repo name and issue/PR number. Agents read the issue text themselves, and their prompt tells them to treat it as data. Only the repo owner can start the plan, build and fix agents.
-- **Agents never merge.** No agent can approve or merge. A script (the gate) merges only when fixed rules pass, and GitHub enforces that the gate approved. Workflow files, `CLAUDE.md` and security-sensitive changes always wait for a human.
+- **Agents never merge.** No agent can approve or merge. A script (the gate) merges only when fixed rules pass, and GitHub enforces that the gate approved. Workflow files, `CLAUDE.md` and changes that add a new security risk or cost always wait for a human.
 - **Every run is measured.** Each run writes a summary to the Actions page with cost, turns, time and **permission denials**. Denials matter: a run can show "success" while the agent was blocked from doing its job.
 
 ## Repo layout
@@ -84,13 +84,20 @@ A merge is what moves the queue forward: either the gate merges (see below), or 
 
 ## Gate: fix, merge, or ask
 
-After each review of an agent PR, the gate (a script, not an agent) reads the reviewer's verdict. The reviewer returns it as checked JSON: `pass`, `fix` or `escalate`, plus a `sensitive` flag.
+After each review of an agent PR, the gate (a script, not an agent) reads the reviewer's verdict. The reviewer returns it as checked JSON: `pass`, `fix` or `escalate`, plus two flags: `sensitive` (adds a new security risk or cost) and `touches_security` (only for your information).
 
 | Verdict | What the gate does |
 |---|---|
 | `fix` | Runs the fixer on the PR. At most 2 rounds, then it asks you. |
-| `pass` | Waits for the required checks. Merges if they are green, the PR is under 600 changed lines (lockfiles not counted), and it touches no protected files. Lists any dependency changes in the merge comment. Then runs the dispatcher. |
+| `pass` | Waits for the required checks. Merges if they are green, the PR is under 600 changed lines (lockfiles not counted), it touches no protected files, and no fixed risk rule matches (see below). Lists any dependency changes in the merge comment. Then runs the dispatcher. |
 | `escalate`, or `sensitive` | Asks you. |
+
+**Fixed risk rules.** The script also checks the diff itself, so one wrong review can't let these through. It asks you when a PR:
+- changes a file that decides who a user is (`auth.py`, `auth.ts`, `middleware.ts`, `proxy.ts`)
+- adds a key, secret, token or password to an `.env` file (a new service, maybe a new cost)
+- edits an existing migration, or adds one that drops or changes data, weakens row-level security, opens access to visitors who are not logged in, or creates a table without row-level security
+
+Security-related PRs that reuse a tested pattern merge on their own. Their commit title ends with 🔒, so you can find them later: `git log --grep=🔒`. The lock is added when the reviewer sets `touches_security` **or** when the script finds security-related files or words in the diff.
 
 "Asks you" means: the PR and its issue get the label `needs-decision`, and a comment @mentions you, so GitHub notifies you. Only that lane stops. The other lanes keep working. The builder also asks you when it finishes without a PR (for example, when the issue was unclear); that comment quotes its last message.
 

@@ -10,6 +10,10 @@
 #         merged     approved and merged; start the dispatcher
 #         hold       ready, but auto-merge is off (label agent:ready)
 #         escalated  needs the owner (label needs-decision, @mention)
+#   gate.sh risks <files.json>
+#       Print why the fixed rules would stop a PR (GitHub's "list PR files" JSON).
+#   gate.sh security-related <files.json>
+#       Print true if a merge of this PR gets a 🔒 in its commit title.
 #   gate.sh check-build <issue>
 #       After a build: if no open PR closes the issue, escalate the issue.
 #   gate.sh retry <issue>
@@ -18,11 +22,13 @@
 #
 # Environment: GH_REPO, GH_TOKEN, OWNER, GATE_OUTPUT (decide only).
 # Optional: AUTOMERGE ("true" to merge), CHECK_TIMEOUT (seconds, default 900),
-# CHECK_INTERVAL (default 15), PROTECTED (regex of paths only the owner approves).
+# CHECK_INTERVAL (default 15), PROTECTED (regex of paths only the owner approves),
+# AUTH_FILES (regex of the files that decide who a user is).
 set -euo pipefail
 
 AGENT_LOGIN='claude[bot]'
 PROTECTED="${PROTECTED:-^(\.github/|CLAUDE\.md$)}"
+AUTH_FILES="${AUTH_FILES:-(^|/)(auth|middleware|proxy)\.(py|ts|tsx|js)$}"
 LOCKFILES='(^|/)(package-lock\.json|uv\.lock|yarn\.lock|pnpm-lock\.yaml|poetry\.lock|Cargo\.lock)$'
 
 die() { echo "::error::$*" >&2; exit 1; }
@@ -55,6 +61,46 @@ start_fix() {  # start_fix <reason>
   gh pr comment "$PR" --body "Gate: starting automatic fix round $next of $MAX_ROUNDS. Reason: $1" >/dev/null
   say "Fix round $next: $1"
   finish fix
+}
+
+# Fixed rules for changes that add new risk or cost. They back up the reviewer's
+# `sensitive` flag, so a wrong or manipulated review can't wave these through.
+# Reads GitHub's "list PR files" JSON. Prints one reason per line, or nothing.
+risky_changes() {  # risky_changes <files.json>
+  jq -r --arg auth "$AUTH_FILES" '
+    def added: [(.patch // "") | split("\n")[] | select(startswith("+")) | .[1:]];
+    .[] | .filename as $f
+    | if ($f | test($auth)) then "`\($f)` decides who a user is" else empty end,
+      (if ($f | test("(^|/)\\.env[^/]*$")) then
+         if .patch == null then "`\($f)` has no readable diff"
+         else (added[] | capture("^\\s*(export\\s+)?(?<v>[A-Z0-9_]*(KEY|SECRET|TOKEN|PASSWORD)[A-Z0-9_]*)\\s*=")
+               | "new secret or API key `\(.v)` (a new service, maybe a new cost)") end
+       else empty end),
+      (if ($f | test("(^|/)migrations/.*\\.sql$")) then
+         if .status != "added" then "existing migration `\($f)` was changed"
+         elif .patch == null then "`\($f)` has no readable diff"
+         else
+           (added | map(sub("--.*$"; "")) | join(" ") | ascii_downcase | gsub("\\s+"; " ")) as $sql
+           | (if ($sql | test("\\b(drop|truncate)\\b|\\bdelete from\\b|\\balter column\\b|\\brename\\b")) then "`\($f)` can remove or change existing data" else empty end),
+             (if ($sql | test("\\b(disable|no force) row level security\\b|\\balter policy\\b|\\bsecurity definer\\b|\\bbypassrls\\b|\\balter default privileges\\b")) then "`\($f)` weakens or bypasses row-level security" else empty end),
+             (if ($sql | test("\\b(grant|create policy)\\b[^;]*\\bto\\b[^;]*\\b(anon|public)\\b(?!\\.)")) then "`\($f)` gives access to visitors who are not logged in" else empty end),
+             (if ([$sql | scan("\\bcreate policy\\b[^;]*")] | any(.[]; test("\\bto (authenticated|service_role)\\b") | not)) then "`\($f)` has a policy without a role, so it applies to everyone" else empty end),
+             (if ([$sql | scan("\\bcreate (?:unlogged )?table\\b")] | length) > ([$sql | scan("\\benable row level security\\b")] | length) then "`\($f)` creates a table without row-level security" else empty end)
+         end
+       else empty end)
+  ' "$1" | sort -u
+}
+
+# Does the diff look security-related? Only used to mark the merge with a lock,
+# so it doesn't depend on the reviewer remembering its flag. Prints true or false.
+security_related() {  # security_related <files.json>
+  jq -r '
+    any(.[];
+      (.filename | test("(^|/)migrations/.*\\.sql$|(^|/)\\.env[^/]*$|(^|/)(auth|login|session|middleware|proxy)[^/]*(/|\\.(py|ts|tsx|js)$)"))
+      or ((.filename | test("\\.(py|ts|tsx|js|sql)$")) and
+          ((.patch // "") | split("\n") | any(.[];
+            test("^[+-]") and test("current_user|access_?token|bearer|api_?key|secret|password|auth\\.uid|row level security|user_id"; "i")))))
+  ' "$1"
 }
 
 wait_for_checks() {  # prints: pass | fail | timeout
@@ -105,11 +151,12 @@ cmd_decide() {
     escalate "the builder opened a draft PR, which means it got stuck. See the PR body."
   fi
 
-  local verdict reason sensitive
+  local verdict reason sensitive touches_security
   [[ -z "$verdict_json" ]] && verdict_json='{}'
   verdict=$(jq -r '.verdict // empty' <<<"$verdict_json" 2>/dev/null || true)
   reason=$(jq -r '.reason // ""' <<<"$verdict_json" 2>/dev/null || true)
   sensitive=$(jq -r '.sensitive // false' <<<"$verdict_json" 2>/dev/null || true)
+  touches_security=$(jq -r '.touches_security // false' <<<"$verdict_json" 2>/dev/null || true)
   case "$verdict" in
     escalate) escalate "the reviewer asks for a human: $reason" ;;
     fix)
@@ -122,7 +169,7 @@ cmd_decide() {
     *) escalate "the reviewer gave no valid verdict." ;;
   esac
   if [[ "$sensitive" == "true" ]]; then
-    escalate "this is a security-sensitive change (auth, tokens, permissions or payments). You merge these yourself. Review: $reason"
+    escalate "this change adds a new security risk or cost, so you merge it yourself. Review: $reason"
   fi
 
   case "$(wait_for_checks)" in
@@ -136,10 +183,15 @@ cmd_decide() {
   esac
 
   gh api "repos/$GH_REPO/pulls/$PR/files" --paginate >"$WORK/files.json"
-  local protected lines deps
+  local protected risks lines deps
   protected=$(jq -r --arg re "$PROTECTED" '[.[].filename | select(test($re))] | join(", ")' "$WORK/files.json")
   if [[ -n "$protected" ]]; then
     escalate "it changes files only you may approve: $protected."
+  fi
+  # Not inside `[[ ]]` or `if`: a jq error must stop the gate, not skip the rules.
+  risks=$(risky_changes "$WORK/files.json")
+  if [[ -n "$risks" ]]; then
+    escalate "fixed rules say you should look first: $(paste -sd ';' - <<<"$risks" | sed 's/;/; /g'). Review: $reason"
   fi
   lines=$(jq --arg lock "$LOCKFILES" '[.[] | select(.filename | test($lock) | not) | .additions + .deletions] | add // 0' "$WORK/files.json")
   if ((lines > max_lines)); then
@@ -149,6 +201,11 @@ cmd_decide() {
     | .filename as $f | (.patch // "") | split("\n")[]
     | select(startswith("+") and (startswith("+++") | not)) | "- `\($f)`: `\(.[1:] | gsub("^\\s+"; ""))`"' "$WORK/files.json")
 
+  local subject
+  [[ "$(security_related "$WORK/files.json")" == "false" ]] || touches_security=true
+  subject="$(jq -r .title "$WORK/pr.json") (#$PR)"
+  if [[ "$touches_security" == "true" ]]; then subject="$subject 🔒"; fi
+
   if [[ "${AUTOMERGE:-}" != "true" ]]; then
     gh pr edit "$PR" --add-label agent:ready >/dev/null
     gh pr comment "$PR" --body "Gate: ready to merge (review pass, checks green, $lines lines). Auto-merge is off, so you merge it. Turn it on with the repo variable \`AGENT_AUTOMERGE=true\`." >/dev/null
@@ -156,12 +213,16 @@ cmd_decide() {
   fi
 
   gh pr review "$PR" --approve --body "Gate: review pass, required checks green, $lines changed lines, no protected files." >/dev/null
-  gh pr merge "$PR" --squash --delete-branch --match-head-commit "$head_sha" >/dev/null
+  gh pr merge "$PR" --squash --subject "$subject" --delete-branch --match-head-commit "$head_sha" >/dev/null
   # GitHub closes the issue from "Closes #N" too, but maybe not before the
   # dispatcher looks. Close it now so its lane counts as free.
   gh issue close "$ISSUE" --reason completed >/dev/null || true
   {
     echo "Gate: merged automatically. Review: $reason"
+    if [[ "$touches_security" == "true" ]]; then
+      echo
+      echo "🔒 **Security-related, merged without you:** it follows an existing, tested pattern and no fixed rule matched."
+    fi
     if [[ -n "$deps" ]]; then
       echo
       echo "**Dependency file changes to check later:**"
@@ -227,8 +288,10 @@ cmd_retry() {
 }
 
 case "${1:-}" in
+  security-related) security_related "${2:?files.json}" ;;
+  risks) risky_changes "${2:?files.json}" ;;
   decide) cmd_decide "${2:?pr}" "${3:?head sha}" "${4-}" "${5:?max fix rounds}" "${6:?max lines}" ;;
   check-build) cmd_check_build "${2:?issue}" ;;
   retry) cmd_retry "${2:?issue}" ;;
-  *) die "usage: gate.sh decide|check-build|retry ..." ;;
+  *) die "usage: gate.sh decide|risks|security-related|check-build|retry ..." ;;
 esac
