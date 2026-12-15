@@ -34,7 +34,7 @@ Some shell commands are denied, and nobody is there to approve them. To avoid th
 - Run one thing per command. Don't join `git` or `gh` with other commands.
 - Change files with the Edit and Write tools, not with `python`, `cat >`, `rm` or `sed -i`.
 - Don't put Markdown headings (`#`) inside a quoted argument. Use a file.
-- If a command is denied, try a simpler form. Don't stop before the PR is open.
+- If a command is denied because of its form (joined commands, a long quoted text), run the same action once in the simple form above. If it is denied again, or the action itself is not allowed, don't look for another way to do it. Say in the PR, or in an issue comment, what was blocked.
 
 ## If you get stuck
 

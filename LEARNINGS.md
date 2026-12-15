@@ -17,7 +17,7 @@ What worked, what failed, and what changed because of it. Add an entry each time
 ### 2026-12-15: The builder finished the work but could not open the PR
 **What happened:** On language-tutor#94 the code was done, tested and pushed, but there was no PR. The `web` lane stopped.
 **Why:** `gh pr create` is allowed, but the way the builder called it was not. First the PR text had Markdown headings (`##`) inside a quoted argument, which the safety check denies. Then the builder put the text in a file, but joined `gh pr create` with `rm`, and `rm` is denied. A denied part blocks the whole command. It also could not run `gh pr list` to check.
-**Change:** The prompt gives one exact way: write `.pr-body.md` with the Write tool, then run `gh pr create --body-file` alone. Git ignores that file, so nothing needs deleting. The prompt also lists what gets denied. `gh pr list` (read-only) is allowed now.
+**Change:** The prompt gives one exact way: write `.pr-body.md` with the Write tool, then run `gh pr create --body-file` alone. Git ignores that file, so nothing needs deleting. The prompt also lists what gets denied. It allows one retry in the simple form, and says not to look for a way around a real denial. `gh pr list` (read-only) is allowed now.
 **Result:** <fill in after the next builds>.
 
 ### 2026-12-15: Builders opened good PRs as drafts because they couldn't run the database tests
