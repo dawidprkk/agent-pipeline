@@ -14,6 +14,12 @@ What worked, what failed, and what changed because of it. Add an entry each time
 
 ## Entries
 
+### 2026-12-15: The gate asked the owner too often
+**What happened:** 7 of 29 agent PRs in language-tutor stopped as "security-sensitive". The owner merged 6 of them unchanged. Only #78 needed a change (an outdated default model).
+**Why:** The reviewer set `sensitive` by topic: anything near login, tokens or row-level security. Reusing a tested pattern counted the same as inventing a new one. Asking too often is a risk too: people start to click "merge" without reading.
+**Change:** `sensitive` now means a *new* security risk or cost. A second flag, `touches_security`, only marks the merge comment. Because the AI now decides more, `gate.sh` also checks the diff with fixed rules: auth files, new keys in `.env` files, and risky migrations.
+**Result:** Replaying the fixed rules on all 29 PRs stops #33 (token checks), #50 (login) and #78 (new API key), and none of the other 4. The reviewer's new flag can't be replayed; check it on the next batch.
+
 ### 2026-12-14: A dispatched build branched from a PR's merge ref, and its PR got no checks
 **What happened:** language-tutor#62 (issue #59) sat for 20 minutes with no CI, no review and no gate. The PR had a merge conflict with `main`, and GitHub does not run `pull_request` workflows for a conflicting PR.
 **Why:** The gate auto-merged #61 and then dispatched the next build in the same run, whose event was `pull_request`. There, `actions/checkout` with no `ref` checks out `refs/pull/61/merge`, a test-merge commit. The builder branched from it. After #61 was squash-merged, `main` had a different commit with the same change, so the new branch conflicted with it.

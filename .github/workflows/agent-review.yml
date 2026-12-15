@@ -20,7 +20,7 @@ on:
         default: main
     outputs:
       verdict:
-        description: 'JSON: {"verdict", "blocking_findings", "sensitive", "reason"}. Empty if the review did not run.'
+        description: 'JSON: {"verdict", "blocking_findings", "sensitive", "touches_security", "reason"}. Empty if the review did not run.'
         value: ${{ jobs.review.outputs.verdict }}
 
 jobs:
@@ -78,7 +78,7 @@ jobs:
             --max-turns ${{ inputs.max_turns }}
             --permission-mode default
             --allowedTools "Read,Glob,Grep,mcp__github_inline_comment__create_inline_comment,Bash(gh pr diff:*),Bash(gh pr view:*),Bash(gh pr comment:*),Bash(gh issue view:*)"
-            --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["pass","fix","escalate"]},"blocking_findings":{"type":"integer","minimum":0},"sensitive":{"type":"boolean"},"reason":{"type":"string"}},"required":["verdict","blocking_findings","sensitive","reason"]}'
+            --json-schema '{"type":"object","properties":{"verdict":{"type":"string","enum":["pass","fix","escalate"]},"blocking_findings":{"type":"integer","minimum":0},"sensitive":{"type":"boolean"},"touches_security":{"type":"boolean"},"reason":{"type":"string"}},"required":["verdict","blocking_findings","sensitive","touches_security","reason"]}'
 
       - name: Fail if the agent did not run
         # The action can skip its work and still report success (for example,

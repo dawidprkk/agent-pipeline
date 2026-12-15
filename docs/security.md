@@ -14,7 +14,7 @@ Agents read text that other people can write: issues, comments, PR bodies, code.
 | GitHub permissions | Each job asks only for the permissions it needs | `permissions:` |
 | Roadmap separation | The roadmap agent gets the read-only workflow token, not the Claude app token. Issues are created by a script in a separate job, only after the owner adds `plan:approved` | `agent-roadmap.yml` |
 | Dispatcher | Only wakes up for the owner's actions (closing an issue, approving a roadmap, a manual run). Starts only issues already in the approved queue, at most `max_parallel` at once | `agent-dispatch.yml` |
-| Gate | A script merges an agent PR only after: review `pass`, required checks green, under the size limit, no protected files, not security-sensitive. Off unless the repo variable `AGENT_AUTOMERGE=true` | `agent-gate.yml`, `scripts/gate.sh` |
+| Gate | A script merges an agent PR only after: review `pass`, required checks green, under the size limit, no protected files, no new security risk or cost (the reviewer's `sensitive` flag **and** fixed rules on the diff). Off unless the repo variable `AGENT_AUTOMERGE=true` | `agent-gate.yml`, `scripts/gate.sh` |
 | Branch protection | `main` needs a PR, green CI and your approval | target repo settings |
 | Forks | The reviewer skips fork PRs. GitHub hides secrets from them anyway | `agent-review.yml` |
 
@@ -61,7 +61,7 @@ Do these once in every repo that holds the `CLAUDE_CODE_OAUTH_TOKEN` secret.
 
 ## Known limits
 
-- With auto-merge on, agent code reaches `main` without a human reading it. The guards are the AI review, CI, the size limit and the sensitive-change rule. Don't deploy every merge to `main`: deploy releases you tag.
+- With auto-merge on, agent code reaches `main` without a human reading it. The guards are the AI review, CI, the size limit, the reviewer's `sensitive` flag and the fixed risk rules in `gate.sh`. The fixed rules are text patterns: they catch the common risky changes, not every possible one. Security-related code that reuses a tested pattern can merge without you. Don't deploy every merge to `main`: deploy releases you tag.
 
 - The builder and fixer run in the action's default auto mode, so their `--allowedTools` list is not strict. They need to run each project's build and test commands, and those differ per project. Branch protection and human review are the real guard here.
 - A malicious dependency or test script in the target repo runs with the builder's token. Only connect repos you trust.

@@ -113,6 +113,48 @@ check "too big escalates" "[ \$(action) = escalated ]"
 setup; echo '[{"filename": "core/x.py", "additions": 50, "deletions": 0}, {"filename": "web/package-lock.json", "additions": 3000, "deletions": 900}]' >"$D/files.json"; decide "$PASS"
 check "lockfiles don't count toward size" "[ \$(action) = merged ]"
 
+# Fixed risk rules. `files` writes one changed file; the diff lines come from stdin.
+files() {  # files <filename> [status]
+  jq -Rs --arg f "$1" --arg s "${2:-added}" '[{filename: $f, status: $s, additions: 5, deletions: 0,
+    patch: ("@@ -0,0 +1,5 @@\n" + (rtrimstr("\n") | split("\n") | map("+" + .) | join("\n")))}]' >"$D/files.json"
+}
+M=supabase/migrations/2_x.sql
+stops() {  # stops <name> <filename> <status> <added text>
+  setup; files "$2" "$3" <<<"$4"; decide "$PASS"
+  check "$1" "[ \$(action) = escalated ] && ! logged 'pr merge'"
+}
+SAFE_SQL='create table public.notes (id bigint, user_id uuid references auth.users (id) on delete cascade); -- never drop this
+alter table public.notes enable row level security;
+revoke all on public.notes from anon;
+grant select, insert on public.notes to authenticated;
+create policy own on public.notes
+  for select to authenticated using (user_id = (select auth.uid()));'
+setup; files "$M" <<<"$SAFE_SQL"; decide '{"verdict":"pass","blocking_findings":0,"sensitive":false,"touches_security":true,"reason":"Own-row policies, tested."}'
+check "new table with own-row policies merges" "[ \$(action) = merged ]"
+check "a security-related merge is marked for later" "logged 'merged without you'"
+setup; decide "$PASS"
+check "a normal merge is not marked" "! logged 'merged without you'"
+
+stops "drop table stops" "$M" added 'DROP TABLE public.notes;'
+stops "delete from stops" "$M" added 'delete from public.notes;'
+stops "table without RLS stops" "$M" added 'create table if not exists public.notes (id bigint);'
+stops "disable RLS stops" "$M" added 'alter table public.notes disable row level security;'
+stops "grant to anon stops" "$M" added 'grant select on public.notes to anon;'
+stops "grant to several roles stops" "$M" added 'grant select on public.notes to authenticated, anon;'
+stops "policy for anon over two lines stops" "$M" added 'create policy p on public.notes
+  for select to anon using (true);'
+stops "policy without a role stops" "$M" added 'create policy p on public.notes for select using (true);'
+stops "security definer stops" "$M" added 'create function f() returns int language sql security definer as $$ select 1 $$;'
+stops "editing an existing migration stops" "$M" modified 'select 1;'
+stops "auth code stops" api/src/tutor_api/auth.py modified 'ALGORITHMS = ["none"]'
+stops "new API key stops" .env.example modified 'STRIPE_SECRET_KEY='
+setup; files .env.example modified <<<'API_CORS_ORIGINS='; decide "$PASS"
+check "a harmless env variable merges" "[ \$(action) = merged ]"
+setup; echo "[{\"filename\": \"$M\", \"status\": \"added\", \"additions\": 5, \"deletions\": 0}]" >"$D/files.json"; decide "$PASS"
+check "a migration without a readable diff stops" "[ \$(action) = escalated ]"
+setup; echo 'not json' >"$D/files.json"; decide "$PASS"
+check "a broken file list never merges" "! logged 'pr merge'"
+
 # check-build
 cb() { PATH="$tmp/bin:$PATH" FAKE_DIR="$D" GH_REPO=o/r OWNER=dawid bash "$script" check-build "$1" >"$tmp/report" 2>&1; }
 : >"$D/log"; echo '[{"number": 30, "body": "Closes #15", "headRefName": "agent/issue-15-x"}]' >"$D/prs.json"; cb 15

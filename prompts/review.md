@@ -42,7 +42,16 @@ A script reads your verdict and acts on it: `fix` starts the fixer agent, `pass`
 
 Also set:
 - **`blocking_findings`**: how many blocking findings you found.
-- **`sensitive`**: `true` if the PR touches authentication, tokens, secrets, permissions, row-level security, or payments, even if it looks correct. The owner always reviews these.
+- **`touches_security`**: `true` if the PR touches authentication, tokens, secrets, permissions, row-level security or payments at all. This does not stop the merge; it marks the PR so the owner can look later.
+- **`sensitive`**: `true` only if the PR adds a **new** security risk or cost. The owner must look at these before the merge. Set it when the PR:
+  - changes how users log in, how tokens are checked, or who may see or change which data
+  - makes existing access wider, or removes or weakens a security check or its test
+  - adds a new secret, a new outside service, or sends user data somewhere new
+  - can cost money: a paid service, a paid model, or calls to a metered API that a user can trigger without a limit
+  - handles payments, or deletes or rewrites existing data
+  - leaves a question about any of these open in the PR body
+
+  Set it to `false` when the PR only **uses** a pattern that is already on `main`, and tests prove it. Examples: a new endpoint that takes the user id from the existing verified-token dependency, with a test that one user can't see another user's data; a new table with row-level security, own-row policies and tests for them; a client that sends the existing token to our own API. If such a test is missing, the verdict is `fix`. If you are not sure, set `true`.
 - **`reason`**: one sentence. For `fix`, name what must change. For `escalate`, name the question for the owner.
 
 Your comment's **Verdict** line must match: ✅ = `pass`, ⚠️ = `fix`, ❌ or a question = `escalate`.
